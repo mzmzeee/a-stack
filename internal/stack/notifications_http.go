@@ -109,7 +109,11 @@ func (s *Service) notificationStatus(ctx context.Context, token string, r Notice
 			return result, err
 		}
 
-		row.UnresolvedUncertain = row.Counts[NoticeUncertain]
+		row.UnresolvedUncertain, err = unresolvedUncertain(ctx, tx, id)
+		if err != nil {
+			return result, err
+		}
+
 		if row.UnresolvedUncertain > 0 {
 			if row.Reason != "recovery_uncertain" {
 				row.Reason = "delivery_uncertain"

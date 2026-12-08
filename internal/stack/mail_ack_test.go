@@ -307,3 +307,18 @@ func TestMailAckNowCount(t *testing.T) {
 		t.Fatal(task, err)
 	}
 }
+
+func TestNotificationStatusCountsUncertainAckReminders(t *testing.T) {
+	f := mailFixture(t)
+	ackSend(t, f, nil, "1h")
+	execTest(t, f.service.Store, "UPDATE mail_acks SET reminder_state='uncertain' WHERE recipient_id=?", f.bID)
+
+	status, err := f.service.notificationStatus(ctx, f.operator.Token, NoticeRequest{Context: f.ref(0), AgentID: f.bID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(status.Targets) != 1 || status.Targets[0].UnresolvedUncertain != 1 || status.Targets[0].Reason != "delivery_uncertain" {
+		t.Fatalf("status hides the uncertain ack reminder: %+v", status.Targets)
+	}
+}

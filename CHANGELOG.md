@@ -20,6 +20,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 ### Fixed
 
 - `task status` keeps a reason that reads "Not started" when the Task moves to Working or Cancelled. Before, the first status change of a new Task dropped that reason and showed it as empty. Tasks that hit the bug before this release keep the empty reason until their next status change.
+- `notifications status` counts uncertain ack reminders in `unresolved_uncertain` and reports `delivery_uncertain` for them, as the Agent's own mail check already did.
 - `session unshare` into a folder whose Workspace belongs to another repository, for example after the repository was renamed, returns `conflict` and says so. Before, it returned a retryable `storage_unavailable` error on every try.
 - On Windows, a state database, lock file or credential file with an unsafe access list is reported with the privacy error, not as a generic storage failure or a missing file.
 - `session share` and `session unshare` allow 5 minutes to send or receive a Session snapshot, and `storage backup` allows 5 minutes. Before, a remote transfer had to finish in 10 seconds and the service read a request body for at most 15 seconds, so a snapshot of a few MB over a slow tailnet relay failed on every try.

@@ -44,6 +44,17 @@ func noticeWarning(reason string) *NoticeWarning {
 	return &NoticeWarning{Reason: reason, Fix: fix}
 }
 
+// unresolvedUncertain counts the notices and open ack reminders to agent that
+// may have been sent.
+func unresolvedUncertain(ctx context.Context, tx *sql.Tx, agent string) (int, error) {
+	var uncertain int
+	if err := tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM mail_mentions WHERE recipient_id=?1 AND notice_state='uncertain')+(SELECT count(*) FROM mail_acks WHERE recipient_id=?1 AND reminder_state='uncertain' AND acked_at='' AND withdrawn_at='')", agent).Scan(&uncertain); err != nil {
+		return 0, storageError(err)
+	}
+
+	return uncertain, nil
+}
+
 func (s *Store) noticeWarningTx(ctx context.Context, tx *sql.Tx, session, agent string) (*NoticeWarning, error) {
 	var encoded, reason string
 	var hookOnly bool
@@ -54,9 +65,9 @@ func (s *Store) noticeWarningTx(ctx context.Context, tx *sql.Tx, session, agent 
 		return nil, storageError()
 	}
 
-	var uncertain int
-	if err := tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM mail_mentions WHERE recipient_id=?1 AND notice_state='uncertain')+(SELECT count(*) FROM mail_acks WHERE recipient_id=?1 AND reminder_state='uncertain' AND acked_at='' AND withdrawn_at='')", agent).Scan(&uncertain); err != nil {
-		return nil, storageError()
+	uncertain, err := unresolvedUncertain(ctx, tx, agent)
+	if err != nil {
+		return nil, err
 	}
 
 	if uncertain > 0 {
