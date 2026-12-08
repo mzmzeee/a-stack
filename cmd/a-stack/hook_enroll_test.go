@@ -513,3 +513,19 @@ func TestHookInstallExplicitlyEnrollsOnlyOneHarness(t *testing.T) {
 		t.Fatal("ambiguous enrollment accepted")
 	}
 }
+
+func TestInstalledHookCommandsRejectsHugeFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(file, []byte(`{"hooks":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Truncate(file, maxHookSettingsBytes+1); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := installedHookCommands(file)
+	if e, ok := err.(*stack.Error); !ok || e.Code != "invalid_input" || !strings.Contains(e.Message, file) {
+		t.Fatalf("huge hook settings file: %v", err)
+	}
+}

@@ -24,6 +24,8 @@ func installedHookIdentity(command, harness string) (hookIdentity, bool) {
 	return hookIdentity{credential: unquote(m[2]), agent: m[3], worktree: unquote(m[4]), harness: harness, noMailNudge: strings.Contains(command, " --no-mail-nudge --worktree ")}, true
 }
 
+const maxHookSettingsBytes = 64 << 20
+
 func installedHookCommands(file string) ([]string, error) {
 	f, err := os.Open(file)
 	if os.IsNotExist(err) {
@@ -36,12 +38,23 @@ func installedHookCommands(file string) ([]string, error) {
 
 	defer f.Close()
 
+	// A cap far above any real settings file keeps a runaway file from
+	// filling memory.
+	data, err := io.ReadAll(io.LimitReader(f, maxHookSettingsBytes+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if len(data) > maxHookSettingsBytes {
+		return nil, invalid("hook settings file is larger than 64 MiB: " + file)
+	}
+
 	var doc struct {
 		Hooks map[string][]struct {
 			Hooks []struct{ Type, Command string }
 		}
 	}
-	if err = json.NewDecoder(f).Decode(&doc); err != nil {
+	if err = json.Unmarshal(data, &doc); err != nil {
 		return nil, invalid("cannot read hook settings: " + file)
 	}
 
