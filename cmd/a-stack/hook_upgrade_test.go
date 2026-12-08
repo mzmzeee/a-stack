@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mzmzeee/a-stack/internal/stack"
 )
@@ -261,6 +262,56 @@ func TestRefreshMigratesProjectHooksAndPreservesLinks(t *testing.T) {
 	after, err := os.ReadFile(target)
 	if err != nil || !bytes.Equal(after, legacy) {
 		t.Fatal("linked target changed")
+	}
+}
+
+func TestRefreshWaitsForHookSettingsLock(t *testing.T) {
+	f := newTeam(t)
+	hookHome(t)
+	t.Chdir(f.project)
+
+	if _, errout, code := f.run("", "hook", "install", "--claude", "--project", "--credential-file", f.workerFile); code != 0 {
+		t.Fatal(errout)
+	}
+
+	configs, err := hookSettings(hookFlags{claude: true}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	file := configs["claude"]
+
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = os.WriteFile(file, bytes.ReplaceAll(data, []byte(" --harness claude"), nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	release, err := lockHookSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan bool, 1)
+	go func() {
+		changed, err := refreshHookCommands(file, "claude")
+		done <- changed && err == nil
+	}()
+
+	select {
+	case <-done:
+		release()
+		t.Fatal("refresh rewrote hook settings while another install held the lock")
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	release()
+
+	if !<-done {
+		t.Fatal("refresh did not migrate the hooks after the lock was released")
 	}
 }
 

@@ -49,6 +49,14 @@ func refreshHookCommands(file, harness string) (bool, error) {
 		return false, nil
 	}
 
+	// Hold the lock of install and uninstall, so a refresh never drops the
+	// hooks they write at the same time.
+	release, err := lockHookSettings()
+	if err != nil {
+		return false, err
+	}
+	defer release()
+
 	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
 		entry, err := os.Lstat(dir)
 		if err != nil {
