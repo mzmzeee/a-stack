@@ -52,14 +52,16 @@ func hookMachine(create bool) (string, error) {
 	file := filepath.Join(filepath.Dir(hookCacheDir(cache, "agent")), "machine")
 	data, err := os.ReadFile(file)
 	if os.IsNotExist(err) && create {
-		if err = writeHookMachine(file); err == nil {
-			data, err = os.ReadFile(file)
+		if err = writeHookMachine(file); err != nil {
+			return "", cannotWriteHooks(filepath.Dir(file), err)
 		}
+
+		data, err = os.ReadFile(file)
 	}
 
 	if err != nil {
 		if create {
-			return "", cannotWriteHooks(filepath.Dir(file), err)
+			return "", invalid("cannot read the hook machine marker " + printable(file) + ": " + err.Error())
 		}
 
 		return "", err

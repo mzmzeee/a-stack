@@ -371,28 +371,51 @@ func TestHookNativeSessionUsesPiHeaderNotFilename(t *testing.T) {
 	}
 }
 
-func TestHookEnrollLocalWriteErrorIsInvalid(t *testing.T) {
-	hookHome(t)
+func TestHookEnrollLocalErrorIsInvalid(t *testing.T) {
+	// The cache folder is the platform's, such as ~/Library/Caches on macOS.
+	cache := func(t *testing.T) string {
+		hookHome(t)
 
-	// A file where the a-stack cache folder belongs makes the machine marker
-	// and the enrollment file unwritable. The cache folder is the platform's,
-	// such as ~/Library/Caches on macOS.
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		t.Fatal(err)
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		dir := filepath.Dir(hookCacheDir(cache, "agent"))
+		if err = os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		return dir
 	}
 
-	blocked := filepath.Dir(hookCacheDir(cache, "agent"))
-	if os.MkdirAll(filepath.Dir(blocked), 0o700) != nil || os.WriteFile(blocked, []byte("x"), 0o600) != nil {
-		t.Fatal("blocked cache fixture")
+	check := func(t *testing.T, want string) {
+		_, err := hookMachine(true)
+
+		var stackErr *stack.Error
+		if !errors.As(err, &stackErr) || stackErr.Code != "invalid_input" || stackErr.Retryable || !strings.Contains(stackErr.Message, want) {
+			t.Fatalf("want %q, got %v", want, err)
+		}
 	}
 
-	_, err = hookMachine(true)
+	t.Run("write", func(t *testing.T) {
+		// A dangling link where the a-stack cache folder belongs makes the
+		// machine marker unwritable.
+		if os.Symlink("missing", cache(t)) != nil {
+			t.Skip("symlink unavailable")
+		}
 
-	var stackErr *stack.Error
-	if !errors.As(err, &stackErr) || stackErr.Code != "invalid_input" || stackErr.Retryable || !strings.Contains(stackErr.Message, "cannot write the hook enrollment in") {
-		t.Fatalf("local write error: %v", err)
-	}
+		check(t, "cannot write the hook enrollment in")
+	})
+
+	t.Run("read", func(t *testing.T) {
+		// A folder where the machine marker belongs cannot be read as one.
+		if err := os.MkdirAll(filepath.Join(cache(t), "machine"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		check(t, "cannot read the hook machine marker")
+	})
 }
 
 func TestHookEnrollRequiresInstalledHooks(t *testing.T) {
