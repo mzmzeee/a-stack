@@ -229,9 +229,7 @@ During the restart, Agent commands fail with `storage_unavailable` and `retryabl
 
 When the new version has a new database schema, the first start migrates the database. Before that, it writes a private copy of the database, `state.db.pre-vN`, in the state directory (N is the old schema version). After the migration, `serve` writes one line to its output (the journal under systemd, the log file under launchd and Task Scheduler). It names the copy, says that an older a-stack cannot open the database now, and links to the next section.
 
-Schema 10 adds Task file claims and expired-operation records. From v0.1.7 it copies to `state.db.pre-v9`; from v0.1.6 to `state.db.pre-v8`; from v0.1.5 to `state.db.pre-v7`. Allow free space of three times `state.db` from v0.1.7 or v0.1.6, or four times from v0.1.5. The existing free-space check and private copy run before any migration. After the upgrade, full operation receipts expire after 30 days, while their IDs stay reserved. A late retry returns `operation_expired` and changes nothing; Task history and mail stay. See [Operation IDs and receipts](foundation.md#operation-ids-and-receipts).
-
-The migration needs free space in the state directory. For schema 8 (v0.1.6) and schema 9 (after v0.1.6), plan for up to three times the size of `state.db`: one copy, and twice the size of the tables that it rebuilds (Task texts and mail, or only mail for schema 9), first in the WAL file and then in the database file. From v0.1.5 straight to schema 9, both rebuilds run in one step: plan for up to four times the size of `state.db`. If less space is free, `serve` stops before it writes anything and says how much it needs. If a start fails after the copy, the next start of the unchanged database uses that copy again instead of writing another one. After the migration, the database file keeps the freed pages; to make it small again, make a backup and restore it (see [Backup and restore](foundation.md#backup-and-restore)).
+The migration needs free space in the state directory. Plan for up to three times the size of `state.db`: one copy, and twice the size of the tables that it rebuilds, first in the WAL file and then in the database file. From schema 7 (v0.1.5) or older, plan for up to four times the size of `state.db`. The CHANGELOG section of each release names its copy and the free space it needs. If less space is free, `serve` stops before it writes anything and says how much it needs. If a start fails after the copy, the next start of the unchanged database uses that copy again instead of writing another one. After the migration, the database file keeps the freed pages; to make it small again, make a backup and restore it (see [Backup and restore](foundation.md#backup-and-restore)).
 
 ### Go back to an older version
 
@@ -247,14 +245,14 @@ To put the copy back, install the older version first with `a-stack update --ver
 - If launchd runs the service on macOS, run `launchctl bootout gui/$(id -u)/dev.a-stack`. launchd keeps starting an older a-stack that stops with exit code 4, so `kill TERM` is not enough.
 - If Task Scheduler runs the service on Windows, run `schtasks /Change /TN a-stack-SID /DISABLE` and then `schtasks /End /TN a-stack-SID`.
 
-Move the state directory aside, and put the copy and the Operator credential in a new state directory in the same place. For rollback from schema 10, use `state.db.pre-v9` for v0.1.7, `state.db.pre-v8` for v0.1.6 or `state.db.pre-v7` for v0.1.5. Use the exact name that `serve` printed after the migration, which may have a numbered suffix. This example restores v0.1.7:
+Move the state directory aside, and put the copy and the Operator credential in a new state directory in the same place. Use the copy that `serve` named after the migration, `state.db.pre-vN`, where N is the schema of the version you go back to. Use the exact name it printed, which may have a numbered suffix. This example restores v0.1.9, which used schema 15:
 
 ```sh
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/a-stack"
 old_dir="$state_dir.before-restore-$(date +%Y%m%d-%H%M%S)"
 mv "$state_dir" "$old_dir"
 mkdir -m 700 "$state_dir"
-install -m 600 "$old_dir/state.db.pre-v9" "$state_dir/state.db"
+install -m 600 "$old_dir/state.db.pre-v15" "$state_dir/state.db"
 install -m 600 "$old_dir/operator.json" "$state_dir/operator.json"
 ```
 
@@ -456,7 +454,7 @@ a-stack is built for Windows 10 or later, on x64 and Arm. These things differ fr
 - A second `a-stack serve` for the same state directory stops with `conflict`, as on Linux: the running service keeps `service.lock` open, and Windows does not let another process open it.
 - The service runs from Task Scheduler; see [On Windows with Task Scheduler](#on-windows-with-task-scheduler).
 - `a-stack` opens the view in your default browser.
-- The hooks name paths with `/`, such as `C:/Users/you/...`, so that Git Bash, which Claude Code uses for hooks on Windows, can run them.
+- The hooks name paths with `/`, such as `C:/Users/you/...`. Claude Code runs hook commands in Git Bash, so Git for Windows must be installed. Codex runs them in PowerShell, so a-stack starts each Codex hook command with the call operator `&`. Pi and OpenCode hooks need `/bin/sh`, so `hook install --pi` and `--opencode` stop with `invalid_input` on Windows.
 - Herdr does not run on Windows, so the `herdr` commands and `--herdr-executable` stop with an error that says so. Agents get Task mail with `mail check`.
 - `a-stack watch --notify` shows no desktop notices on Windows yet; it says so and works without them.
 
@@ -469,7 +467,7 @@ You need these only to build from source:
 - Linux, macOS 13 or later, or Windows 10 or later
 - Go 1.27.4 with cgo (`CGO_ENABLED=1`) and a C compiler. On macOS, install the Xcode command line tools with `xcode-select --install`. A binary built without cgo cannot open its database: `serve` stops and says that it was built without cgo. On Windows, put a MinGW-w64 `gcc`, such as the one from [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) or MSYS2, on your `PATH`.
 
-SQLite 3.53.4 is built into the binary from `github.com/mattn/go-sqlite3`. Do not build with the `libsqlite3` tag.
+SQLite 3.54.1 is built into the binary from `github.com/mattn/go-sqlite3` v1.14.53. Do not build with the `libsqlite3` tag.
 
 ## Build from source
 
