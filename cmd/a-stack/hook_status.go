@@ -221,14 +221,14 @@ func hookStatus(ctx context.Context, id hookIdentity, flags hookFlags, machine b
 				continue
 			}
 
-			worktree, command, installed := hook.identity.worktree, hook.command, hook.identity
+			worktree := hook.identity.worktree
 			row := found[worktree]
 			if row == nil {
 				row = &hookStatusRow{Harness: harness, Worktree: worktree, Installed: true, SessionKnown: known}
 				found[worktree] = row
 			}
 
-			row.Tagged = row.Tagged || strings.HasSuffix(command, " --harness "+harness)
+			row.Tagged = row.Tagged || strings.HasSuffix(hook.command, " --harness "+harness)
 			check := id
 			check.harness = harness
 			check.worktree = worktree
@@ -236,7 +236,7 @@ func hookStatus(ctx context.Context, id hookIdentity, flags hookFlags, machine b
 			row.AgentEnrolled = !session.Closed && revision > 0 && !holdsHome(worktree, home) && enrolledHook(check, hookInput{SessionID: e.Session, AgentID: e.Subagent}) == revision
 
 			row.Enrolled = row.Tagged && row.AgentEnrolled && known && e.Session == f.nativeSession && e.Subagent == f.nativeAgent
-			row.UrgentMail = row.Enrolled && !installed.noMailNudge
+			row.UrgentMail = row.Enrolled && !hook.identity.noMailNudge
 			for _, p := range pending {
 				if p.Harness == harness && p.Worktree == worktree {
 					row.MigrationPending = true
