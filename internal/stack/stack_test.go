@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -930,6 +931,43 @@ func TestBackupLeavesTheServiceWritable(t *testing.T) {
 	}
 
 	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestShutdownClosesAnUnusedConnection holds a connection that never sends a
+// request, as a client's spare dial does. net/http waits 5 s before it counts
+// such a connection as idle, which used up the whole shutdown deadline.
+func TestShutdownClosesAnUnusedConnection(t *testing.T) {
+	s, err := Start(ctx, privateTestDir(t), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- s.Serve() }()
+
+	conn, err := net.Dial("tcp", s.listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	time.Sleep(200 * time.Millisecond) // let Serve accept it
+
+	c, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	started := time.Now()
+	if err = s.Close(c); err != nil {
+		t.Fatal(err)
+	}
+
+	if took := time.Since(started); took > 2*time.Second {
+		t.Fatalf("shutdown took %s", took)
+	}
+
+	if err = <-done; err != nil {
 		t.Fatal(err)
 	}
 }

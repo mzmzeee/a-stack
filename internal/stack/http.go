@@ -104,6 +104,9 @@ type Service struct {
 	closeMu       sync.Mutex
 	closeDone     chan struct{}
 	closeErr      error
+	connMu        sync.Mutex
+	fresh         map[net.Conn]struct{} // accepted, no request read yet
+	draining      bool
 	notifier      *notifier
 	receiptCancel context.CancelFunc
 	receiptDone   chan struct{}
@@ -226,7 +229,9 @@ func Start(ctx context.Context, dir, address string) (*Service, error) {
 	s := &Service{Store: store, Notice: notice, listener: listener, lock: lock, Discovery: Discovery{URL: localURL(listener.Addr().String()), DatabaseID: store.id, InstanceID: opaqueID()}}
 	// The stdlib server's error log can include attacker-provided bytes for bad
 	// requests. Discard it; startup/serve failures use bounded structured errors.
-	s.server = &http.Server{Handler: http.HandlerFunc(s.dispatch), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0)}
+	s.server = &http.Server{Handler: http.HandlerFunc(s.dispatch), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0), ConnState: s.connState}
+	s.fresh = map[net.Conn]struct{}{}
+	s.server.RegisterOnShutdown(s.closeFresh)
 	if err = writePrivate(filepath.Join(lock.dir, "service.json"), s.Discovery, true); err != nil {
 		return nil, err
 	}
@@ -283,6 +288,33 @@ func (s *Service) Close(ctx context.Context) error {
 	}
 
 	return s.closeErr
+}
+
+// connState tracks connections that have sent no request yet. Shutdown waits
+// 5 s before it counts one as idle, so closeFresh closes them instead; one
+// that arrives during shutdown is closed at once.
+func (s *Service) connState(c net.Conn, state http.ConnState) {
+	s.connMu.Lock()
+	defer s.connMu.Unlock()
+
+	switch {
+	case state == http.StateNew && s.draining:
+		c.Close()
+	case state == http.StateNew:
+		s.fresh[c] = struct{}{}
+	default:
+		delete(s.fresh, c)
+	}
+}
+
+func (s *Service) closeFresh() {
+	s.connMu.Lock()
+	defer s.connMu.Unlock()
+
+	s.draining = true
+	for c := range s.fresh {
+		c.Close()
+	}
 }
 
 // Cleanup outlives a caller's deadline: a driver may still checkpoint the WAL.
