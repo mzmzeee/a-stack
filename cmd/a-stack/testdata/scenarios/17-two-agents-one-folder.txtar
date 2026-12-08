@@ -1,0 +1,24 @@
+# Two Agents' hooks share one folder: installing for one keeps the other's,
+# and uninstall with one Agent's credential or ID removes only that Agent's.
+as OPERATOR hook install --project --claude --credential-file $WORKER
+as OPERATOR hook install --project --claude --credential-file $ORCH
+grep agent.$WORKER_ID $PROJECT/.claude/settings.local.json
+grep agent.$ORCH_ID $PROJECT/.claude/settings.local.json
+
+as OPERATOR hook uninstall --project --claude --credential-file $WORKER
+! grep agent.$WORKER_ID $PROJECT/.claude/settings.local.json
+grep agent.$ORCH_ID $PROJECT/.claude/settings.local.json
+
+as OPERATOR hook install --project --claude --credential-file $WORKER
+exec $BIN hook uninstall --project --claude --agent $ORCH_ID
+grep agent.$WORKER_ID $PROJECT/.claude/settings.local.json
+! grep agent.$ORCH_ID $PROJECT/.claude/settings.local.json
+
+# --name needs a credential, so it never widens to every Agent's hooks.
+! exec $BIN hook uninstall --project --claude --name worker
+stderr 'needs --credential-file'
+grep agent.$WORKER_ID $PROJECT/.claude/settings.local.json
+
+# Without a credential or Agent, uninstall removes every Agent's hooks.
+exec $BIN hook uninstall --project --claude
+! grep credential-file $PROJECT/.claude/settings.local.json

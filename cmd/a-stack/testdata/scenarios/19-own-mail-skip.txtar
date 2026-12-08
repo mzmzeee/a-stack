@@ -1,0 +1,16 @@
+# A mail check with a cursor file leaves out the Agent's own messages, counts
+# them, and moves past them; mail read still shows them.
+as ORCH task assign --task $TASK --agent $ORCH_ID --expected-revision 2 --operation-id scenario-assign-orch
+as WORKER mail send --task $TASK --body mine-canary --operation-id scenario-own-send
+as ORCH mail send --task $TASK --body theirs-canary --operation-id scenario-other-send
+
+as WORKER mail check --cursor-file $WORK/cursor.json
+stdout theirs-canary
+! stdout mine-canary
+stdout '"own_skipped":1'
+
+as WORKER mail check --cursor-file $WORK/cursor.json
+! stdout canary
+
+as WORKER mail read --task $TASK
+stdout mine-canary

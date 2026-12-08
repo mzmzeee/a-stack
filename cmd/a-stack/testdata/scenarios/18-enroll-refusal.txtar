@@ -1,0 +1,12 @@
+# Enrollment refuses a folder with no hooks for this Agent, and names hooks
+# that belong to another Agent, so it never reports success for silent hooks.
+! as WORKER hook enroll --claude --native-session native-claude
+stderr 'no a-stack hooks are installed'
+
+as OPERATOR hook install --project --claude --credential-file $ORCH
+! as WORKER hook enroll --claude --native-session native-claude
+stderr 'belong to another Agent'
+
+as OPERATOR hook install --project --claude --credential-file $WORKER
+as WORKER hook enroll --claude --native-session native-claude
+stdout 'Enrolled this native session'
