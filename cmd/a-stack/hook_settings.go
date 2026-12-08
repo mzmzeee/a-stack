@@ -58,7 +58,7 @@ func readHookSettings(file string) ([]byte, error) {
 }
 
 // lockHookSettings serializes the read, merge and write of hook settings on
-// this machine, so two installs or uninstalls never drop each other's hooks.
+// this machine, so installs, uninstalls and refreshes never drop each other's hooks.
 // It holds a lock on the a-stack hook cache folder, which stays out of the
 // user's settings folders.
 func lockHookSettings() (func(), error) {
@@ -78,7 +78,7 @@ func lockHookSettings() (func(), error) {
 		}
 
 		if time.Now().After(deadline) {
-			return nil, &stack.Error{Code: "storage_unavailable", Message: "another hook install or uninstall holds the lock on " + dir, Retryable: true}
+			return nil, &stack.Error{Code: "storage_unavailable", Message: "another hook install, uninstall or refresh holds the lock on " + printable(dir), Retryable: true}
 		}
 	}
 }
