@@ -30,21 +30,22 @@ func openPrivate(path string, write bool) (*os.File, error) {
 		flags = syscall.O_CREAT | syscall.O_RDWR
 	}
 
-	fd, err := syscall.Open(path, flags|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	return openChecked(path, flags, 0o600)
+}
+
+func openPrivateAppend(path string) (*os.File, error) {
+	return openChecked(path, syscall.O_WRONLY|syscall.O_APPEND, 0)
+}
+
+// openChecked opens path without following a symlink and refuses a file that
+// checkPrivate refuses, as Windows openWindowsFile does.
+func openChecked(path string, flags int, mode uint32) (*os.File, error) {
+	fd, err := syscall.Open(path, flags|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, mode)
 	if err != nil {
 		return nil, err
 	}
 
-	return os.NewFile(uintptr(fd), path), nil
-}
-
-// lockFile opens the lock file of a state directory and holds an exclusive
-// flock on it until unlockFile.
-func lockFile(path string) (*os.File, error) {
-	f, err := openPrivate(path, true)
-	if err != nil {
-		return nil, storageError(err)
-	}
+	f := os.NewFile(uintptr(fd), path)
 
 	info, err := f.Stat()
 	if err == nil {
@@ -54,6 +55,17 @@ func lockFile(path string) (*os.File, error) {
 	if err != nil {
 		f.Close()
 		return nil, err
+	}
+
+	return f, nil
+}
+
+// lockFile opens the lock file of a state directory and holds an exclusive
+// flock on it until unlockFile.
+func lockFile(path string) (*os.File, error) {
+	f, err := openPrivate(path, true)
+	if err != nil {
+		return nil, publicError(err)
 	}
 
 	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
@@ -120,13 +132,4 @@ func checkPrivateDirectory(path string) error {
 	}
 
 	return checkPrivate(info, true)
-}
-
-func openPrivateAppend(path string) (*os.File, error) {
-	fd, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_APPEND|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, err
-	}
-
-	return os.NewFile(uintptr(fd), path), nil
 }

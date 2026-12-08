@@ -20,31 +20,25 @@ import (
 
 const maxPrivateFile = 4096
 
-// EnsurePrivateDirectory creates a private folder or checks the existing one.
-func EnsurePrivateDirectory(dir string) error {
-	if _, err := statePath(dir); err != nil {
-		return err
+// EnsurePrivateDirectory creates a private folder or checks the existing one,
+// and returns its cleaned path.
+func EnsurePrivateDirectory(dir string) (string, error) {
+	dir, err := statePath(dir)
+	if err == nil {
+		err = MkdirPrivate(dir)
 	}
 
-	if err := MkdirPrivate(dir); err != nil {
-		return err
+	if err == nil {
+		err = checkPrivateDirectory(dir)
 	}
 
-	return checkPrivateDirectory(dir)
+	return dir, err
 }
 
 // OpenServiceLog validates the directory and the opened file before truncating
 // a large log. The Windows console uses this before the service starts.
 func OpenServiceLog(dir string) (*os.File, error) {
-	if _, err := statePath(dir); err != nil {
-		return nil, err
-	}
-
-	if err := MkdirPrivate(dir); err != nil {
-		return nil, err
-	}
-
-	if err := checkPrivateDirectory(dir); err != nil {
+	if _, err := EnsurePrivateDirectory(dir); err != nil {
 		return nil, err
 	}
 
@@ -54,10 +48,6 @@ func OpenServiceLog(dir string) (*os.File, error) {
 	}
 
 	info, err := f.Stat()
-	if err == nil {
-		err = checkPrivate(info, false)
-	}
-
 	if err == nil && info.Size() > 1<<20 {
 		err = f.Truncate(0)
 	}
@@ -74,22 +64,7 @@ func OpenServiceLog(dir string) (*os.File, error) {
 
 	// Reopen with append-only writes so concurrent startup attempts cannot
 	// overwrite each other's output. Both opens reject links and unsafe ACLs.
-	f, err = openPrivateAppend(filepath.Join(dir, "service.log"))
-	if err != nil {
-		return nil, err
-	}
-
-	info, err = f.Stat()
-	if err == nil {
-		err = checkPrivate(info, false)
-	}
-
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-
-	return f, nil
+	return openPrivateAppend(filepath.Join(dir, "service.log"))
 }
 
 func opaqueID() string {
@@ -167,19 +142,15 @@ func privateRead(path string) ([]byte, error) {
 
 func privateReadLimit(path string, limit int64) ([]byte, error) {
 	f, err := openPrivate(path, false)
+	var refused *Error
+	if errors.As(err, &refused) {
+		return nil, refused
+	}
+
 	if err != nil {
 		return nil, failure("invalid_input", fmt.Sprintf(`private file "%s" is missing or inaccessible`, path))
 	}
 	defer f.Close()
-
-	info, err := f.Stat()
-	if err != nil {
-		return nil, storageError(err)
-	}
-
-	if err = checkPrivate(info, false); err != nil {
-		return nil, err
-	}
 
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
@@ -268,17 +239,9 @@ type stateLock struct {
 }
 
 func lockState(path string) (*stateLock, error) {
-	dir, err := statePath(path)
+	dir, err := EnsurePrivateDirectory(path)
 	if err != nil {
-		return nil, err
-	}
-
-	if err = MkdirPrivate(dir); err != nil {
-		return nil, storageError(err)
-	}
-
-	if err = checkPrivateDirectory(dir); err != nil {
-		return nil, err
+		return nil, publicError(err)
 	}
 
 	f, err := lockFile(filepath.Join(dir, "service.lock"))
@@ -428,18 +391,10 @@ func ensureDatabaseFile(dir string) (string, error) {
 
 	f, err := openPrivate(path, true)
 	if err != nil {
-		return "", storageError(err)
-	}
-	defer f.Close()
-
-	info, err := f.Stat()
-	if err != nil {
-		return "", storageError(err)
+		return "", publicError(err)
 	}
 
-	if err = checkPrivate(info, false); err != nil {
-		return "", err
-	}
+	f.Close()
 
 	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		_, err = os.Lstat(path + suffix)
@@ -451,21 +406,12 @@ func ensureDatabaseFile(dir string) (string, error) {
 			return "", storageError(err)
 		}
 
-		sidecar, openErr := openPrivate(path+suffix, false)
-		if openErr != nil {
-			return "", storageError(openErr)
-		}
-
-		info, err = sidecar.Stat()
-		if err == nil {
-			err = checkPrivate(info, false)
+		sidecar, err := openPrivate(path+suffix, false)
+		if err != nil {
+			return "", publicError(err)
 		}
 
 		sidecar.Close()
-
-		if err != nil {
-			return "", err
-		}
 	}
 
 	return path, nil

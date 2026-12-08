@@ -20,6 +20,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 ### Fixed
 
 - `task status` keeps a reason that reads "Not started" when the Task moves to Working or Cancelled. Before, the first status change of a new Task dropped that reason and showed it as empty. Tasks that hit the bug before this release keep the empty reason until their next status change.
+- On Windows, a state database, lock file or credential file with an unsafe access list is reported with the privacy error, not as a generic storage failure or a missing file.
 - `session share` and `session unshare` allow 5 minutes to send or receive a Session snapshot, and `storage backup` allows 5 minutes. Before, a remote transfer had to finish in 10 seconds and the service read a request body for at most 15 seconds, so a snapshot of a few MB over a slow tailnet relay failed on every try.
 - `storage backup` copies the database on its own read-only connection. Hooks, mail and Task commands keep working while it runs; before, they waited for the whole backup and could time out on a large database.
 - Listing linked sessions retries only links that hit the shortened probe limit. On Windows, a full-length probe could time out a moment before the shared deadline and start a second round of probes against the offline links.

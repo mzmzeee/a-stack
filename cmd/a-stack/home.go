@@ -333,7 +333,7 @@ func (h *home) handOff(ctx context.Context, client *stack.Client, row sessionRow
 	agents := filepath.Join(filepath.Dir(h.state), "a-stack-agents")
 	credential := filepath.Join(agents, row.SessionID, h.orchestrator+".json")
 	for _, dir := range []string{agents, filepath.Dir(credential)} {
-		if err := stack.EnsurePrivateDirectory(dir); err != nil {
+		if _, err := stack.EnsurePrivateDirectory(dir); err != nil {
 			return invalid("cannot use a private credential folder " + dir + ": " + err.Error())
 		}
 	}

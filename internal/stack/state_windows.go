@@ -95,17 +95,7 @@ func lockFile(path string) (*os.File, error) {
 	}
 
 	if err != nil {
-		return nil, storageError(err)
-	}
-
-	info, err := f.Stat()
-	if err == nil {
-		err = checkPrivate(info, false)
-	}
-
-	if err != nil {
-		f.Close()
-		return nil, err
+		return nil, publicError(err)
 	}
 
 	return f, nil

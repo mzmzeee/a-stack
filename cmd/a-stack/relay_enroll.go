@@ -89,7 +89,7 @@ func relayBind(ctx context.Context, client *stack.Client, f lifecycleFlags, exec
 	}
 
 	root := filepath.Dir(file)
-	if err = stack.EnsurePrivateDirectory(root); err != nil {
+	if _, err = stack.EnsurePrivateDirectory(root); err != nil {
 		return nil, err
 	}
 
