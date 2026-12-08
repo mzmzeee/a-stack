@@ -3,6 +3,7 @@ package stack
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 )
 
@@ -18,6 +19,49 @@ type AnswerRequest struct {
 	TaskID      string `json:"task_id"`
 	QuestionID  string `json:"question_id"`
 	Answer      string `json:"answer"`
+}
+
+type Question struct {
+	ActorLogin string `json:"actor_login,omitempty"`
+	ActorName  string `json:"actor_name,omitempty"`
+	ID         string `json:"id"`
+	TaskID     string `json:"task_id"`
+	Question   string `json:"question"`
+	AskerID    string `json:"asker_id"`
+	AskedAt    string `json:"asked_at"`
+	Note       string `json:"note,omitempty"`
+	// Answer is the Operator's answer. A question that the Operator answered
+	// has no resolver; its answer is stored as the note.
+	Answer     string `json:"answer,omitempty"`
+	ResolverID string `json:"resolver_id,omitempty"`
+	ResolvedAt string `json:"resolved_at,omitempty"`
+}
+
+func openQuestion(ctx context.Context, tx *sql.Tx, id string) (*Question, error) {
+	return scanQuestion(tx.QueryRowContext(ctx, "SELECT "+questionColumns+" FROM task_questions WHERE task_id=? AND resolved_at IS NULL", id))
+}
+
+const questionColumns = "id,task_id,question,asker_id,asked_at,note,COALESCE(resolver_id,''),COALESCE(resolved_at,''),COALESCE(actor_login,''),COALESCE(actor_name,'')"
+
+// scanQuestion reads questionColumns. It returns nil without an error when
+// there is no row.
+func scanQuestion(row *sql.Row) (*Question, error) {
+	var q Question
+
+	err := row.Scan(&q.ID, &q.TaskID, &q.Question, &q.AskerID, &q.AskedAt, &q.Note, &q.ResolverID, &q.ResolvedAt, &q.ActorLogin, &q.ActorName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if q.ResolvedAt != "" && q.ResolverID == "" {
+		q.Answer, q.Note = q.Note, ""
+	}
+
+	return &q, nil
 }
 
 // AnswerQuestion is the Operator's answer, from the CLI or from the browser

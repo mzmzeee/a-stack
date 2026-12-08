@@ -775,7 +775,10 @@ class Bench:
         tok = hashlib.sha256(b"x").hexdigest()
         from_internal = __import__("re")
         first_task, last_task = self.tasks[0]["id"], self.tasks[-1]["id"]
-        task_columns = (REPO / "internal/stack/tasks.go").read_text()
+        task_columns = "".join(
+            (REPO / "internal/stack" / name).read_text()
+            for name in ("tasks.go", "dependencies.go")
+        )
         cols = from_internal.search(
             r"const taskColumns = `(.*?)`", task_columns, from_internal.S
         ).group(1)
