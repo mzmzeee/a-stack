@@ -884,3 +884,11 @@ func TestSQLiteURI(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrationTableHasEveryVersion(t *testing.T) {
+	for v := 2; v <= schemaVersion; v++ {
+		if strings.TrimSpace(migrations[v]) == "" {
+			t.Fatalf("schema %d has no migration", v)
+		}
+	}
+}

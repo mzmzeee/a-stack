@@ -454,6 +454,10 @@ ALTER TABLE operation_receipts ADD COLUMN actor_login TEXT;
 ALTER TABLE operation_receipts ADD COLUMN actor_name TEXT;
 `
 
+// migrations holds the script that moves the schema from version v-1 to v at
+// index v; migrate makes version 1 itself.
+var migrations = [schemaVersion + 1]string{2: migration2, 3: migration3, 4: migration4, 5: migration5, 6: migration6, 7: migration7, 8: migration8, 9: migration9, 10: migration10, 11: migration11, 12: migration12, 13: migration13, 14: migration14, 15: migration15, 16: migration16}
+
 // migrate runs every migration the database lacks in one transaction.
 // Schema 8 rebuilds tables that other tables reference, which SQLite allows
 // only with foreign keys off, and it cannot change that inside a transaction.
@@ -520,132 +524,13 @@ func (s *Store) migrate(ctx context.Context, migration string) error {
 		version = 1
 	}
 
-	if version < 2 {
-		if _, err = tx.ExecContext(ctx, migration2); err != nil {
-			return storageError(err)
+	for v := version + 1; v <= schemaVersion; v++ {
+		_, err = tx.ExecContext(ctx, migrations[v]+"\n;PRAGMA user_version="+strconv.Itoa(v))
+		if err == nil && v == 16 {
+			err = rebuildRuntimeClaims(ctx, tx)
 		}
 
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=2"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 3 {
-		if _, err = tx.ExecContext(ctx, migration3); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=3"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 4 {
-		if _, err = tx.ExecContext(ctx, migration4); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=4"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 5 {
-		if _, err = tx.ExecContext(ctx, migration5); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=5"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 6 {
-		if _, err = tx.ExecContext(ctx, migration6); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=6"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 7 {
-		if _, err = tx.ExecContext(ctx, migration7); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=7"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 8 {
-		if _, err = tx.ExecContext(ctx, migration8); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=8"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 9 {
-		if _, err = tx.ExecContext(ctx, migration9); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=9"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 10 {
-		if _, err = tx.ExecContext(ctx, migration10); err != nil {
-			return storageError(err)
-		}
-
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=10"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 11 {
-		if _, err = tx.ExecContext(ctx, migration11+"PRAGMA user_version=11;"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 12 {
-		if _, err = tx.ExecContext(ctx, migration12+"PRAGMA user_version=12;"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 13 {
-		if _, err = tx.ExecContext(ctx, migration13+"PRAGMA user_version=13;"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 14 {
-		if _, err = tx.ExecContext(ctx, migration14+"PRAGMA user_version=14;"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 15 {
-		if _, err = tx.ExecContext(ctx, migration15+"PRAGMA user_version=15;"); err != nil {
-			return storageError(err)
-		}
-	}
-
-	if version < 16 {
-		if _, err = tx.ExecContext(ctx, migration16+"PRAGMA user_version=16;"); err != nil {
-			return storageError(err)
-		}
-
-		if err = rebuildRuntimeClaims(ctx, tx); err != nil {
+		if err != nil {
 			return storageError(err)
 		}
 	}
