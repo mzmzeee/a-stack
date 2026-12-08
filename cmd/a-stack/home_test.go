@@ -403,7 +403,13 @@ func TestCLINewHandsOffToOrchestrator(t *testing.T) {
 	// folder next to the credential instead of a temp folder. On Windows
 	// only --claude and --codex work, and Herdr is unavailable.
 	harness := " --project --claude once; for another harness run it with --codex, --pi or --opencode and without --project"
-	want := []string{got.Credential, got.WorkspaceID, got.SessionID, "01-orch", "orchestrator reference", "Your private folder: " + filepath.Join(filepath.Dir(got.Credential), "01-orch-work")}
+
+	work := filepath.Join(filepath.Dir(got.Credential), "01-orch-work")
+	if info, err := os.Stat(work); err != nil || !info.IsDir() || posixModes && info.Mode().Perm() != 0o700 {
+		t.Fatalf("private folder %v %v", info, err)
+	}
+
+	want := []string{got.Credential, got.WorkspaceID, got.SessionID, "01-orch", "orchestrator reference", "Your private folder: " + work, "me mail check --cursor-file " + shellQuote(filepath.Join(work, "mail.json")) + " at startup"}
 	if runtime.GOOS == "windows" {
 		harness = " --project --claude once; for Codex run it with --codex and without --project"
 

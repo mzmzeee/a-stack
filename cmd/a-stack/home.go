@@ -425,6 +425,9 @@ func (h *home) briefOrchestrator(ctx context.Context, client *stack.Client, row 
 	install += " --credential-file " + shellQuote(credential)
 
 	work := filepath.Join(filepath.Dir(credential), h.orchestrator+"-work")
+	if err := stack.MkdirPrivate(work); err != nil {
+		return &stack.Error{Code: "storage_unavailable", Message: "cannot create the private folder " + printable(work) + ": " + err.Error()}
+	}
 
 	others := "for another harness run it with --codex, --pi or --opencode"
 	if !shimsSupported {
@@ -443,7 +446,7 @@ func (h *home) briefOrchestrator(ctx context.Context, client *stack.Client, row 
 		"Your name: " + h.orchestrator + "   Your private folder: " + work,
 		"Work in: " + h.cwd,
 		"Hooks: in that folder, run " + install + " --project --claude once; " + others + " and without --project. They work from the next start or resume of your session.",
-		"Reachability: enroll your own hooks with me hook enroll and your harness flag" + bind + ". Run me mail check --cursor-file /your/private/folder/mail.json at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it.",
+		"Reachability: enroll your own hooks with me hook enroll and your harness flag" + bind + ". Run me mail check --cursor-file " + shellQuote(filepath.Join(work, "mail.json")) + " at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it.",
 		"Goal: <describe the goal>. Plan the Tasks, link each one to the Tasks it depends on, register an Agent for each Task that you hand out and brief each Agent.",
 	}, "\n")
 	if herdr && os.Getenv("HERDR_ENV") == "1" {
