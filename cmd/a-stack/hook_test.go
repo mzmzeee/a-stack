@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -129,7 +130,7 @@ func TestHookInstallMergesAndUninstallRemovesOnlyItsOwn(t *testing.T) {
 	}
 
 	c := readSettings(t, codex)
-	if _, ok := c.Hooks["Notification"]; ok || len(c.Hooks) != 5 || commands(c, "SessionStart")[0] != strings.TrimSuffix(want, "claude")+"codex" {
+	if _, ok := c.Hooks["Notification"]; ok || len(c.Hooks) != 5 || commands(c, "SessionStart")[0] != harnessHookCommand(strings.TrimSuffix(want, " --harness claude"), "codex", runtime.GOOS) {
 		t.Fatalf("Codex hooks: %+v", c.Hooks)
 	}
 
