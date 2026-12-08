@@ -116,15 +116,20 @@ func TestServiceUnitEmbedMatchesRepository(t *testing.T) {
 
 func TestServiceUnitWordsRoundTrip(t *testing.T) {
 	home := "/home/u"
-	for _, path := range []string{"/usr/bin/a-stack", "/opt/my bin/a-stack", `/x/100%h "$HOME" \n`, "/home/u/.local/bin/a-stack"} {
-		unit, err := renderUnit(path, "/srv/state dir", home)
+	for _, path := range []string{"/usr/bin/a-stack", "/opt/my bin/a-stack", `/x/100%h "$HOME" \n`, "/home/u/.local/bin/a-stack", "/opt/d$$x/a-stack"} {
+		unit, err := renderUnit(path, path+" state", home)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if binary, state := unitCommand(unit, home); binary != path || state != "/srv/state dir" {
+		if binary, state := unitCommand(unit, home); binary != path || state != path+" state" {
 			t.Fatalf("%q came back as %q and %q", path, binary, state)
 		}
+	}
+
+	// systemd expands $ only in the arguments, so the executable keeps a single $.
+	if unit, err := renderUnit("/opt/d$x/a-stack", "/srv/d$x", home); err != nil || !strings.Contains(unit, "\nExecStart=\"/opt/d$x/a-stack\" serve --state-dir \"/srv/d$$x\"\n") {
+		t.Fatalf("unit with $ paths: %v\n%s", err, unit)
 	}
 
 	if _, err := renderUnit("/x\n[Service]", "/s", home); err == nil {

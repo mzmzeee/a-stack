@@ -83,8 +83,9 @@ var plainWord = regexp.MustCompile(`^[A-Za-z0-9/._+@-]+$`)
 
 // unitWord writes path as one word of an ExecStart line: %h/rel when it is
 // that path in the home folder, else quoted when it has other characters.
-// systemd reads % as a specifier and $ as a variable, so they are doubled.
-func unitWord(path, home, rel string) (string, error) {
+// systemd reads % as a specifier, so it is doubled. It reads $ as a variable
+// only in the arguments, not in the executable path.
+func unitWord(path, home, rel string, executable bool) (string, error) {
 	if home != "" && path == filepath.Join(home, rel) {
 		return "%h/" + rel, nil
 	}
@@ -93,7 +94,11 @@ func unitWord(path, home, rel string) (string, error) {
 		return "", invalid("cannot write a path with control characters into the unit: " + printable(path))
 	}
 
-	word := strings.NewReplacer("%", "%%", "$", "$$").Replace(path)
+	word := strings.ReplaceAll(path, "%", "%%")
+	if !executable {
+		word = strings.ReplaceAll(word, "$", "$$")
+	}
+
 	if plainWord.MatchString(path) {
 		return word, nil
 	}
@@ -125,7 +130,7 @@ func unitWords(line, home string) []string {
 			continue
 		case c == '"':
 			quoted = !quoted
-		case c == '\\' && next != 0, (c == '%' || c == '$') && next == c:
+		case c == '\\' && next != 0, (c == '%' || (c == '$' && len(words) > 0)) && next == c:
 			b.WriteByte(next)
 			i++
 		case c == '%' && next == 'h':
@@ -148,12 +153,12 @@ func unitWords(line, home string) []string {
 // renderUnit is the embedded unit with a command for this binary and state
 // directory.
 func renderUnit(exe, state, home string) (string, error) {
-	binary, err := unitWord(exe, home, ".local/bin/a-stack")
+	binary, err := unitWord(exe, home, ".local/bin/a-stack", true)
 	if err != nil {
 		return "", err
 	}
 
-	dir, err := unitWord(state, home, ".local/state/a-stack")
+	dir, err := unitWord(state, home, ".local/state/a-stack", false)
 	if err != nil {
 		return "", err
 	}
