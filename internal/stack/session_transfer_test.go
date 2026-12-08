@@ -235,3 +235,21 @@ func TestTransferFailureKeepsSource(t *testing.T) {
 		t.Fatal("source was sealed on conflict", err)
 	}
 }
+
+func TestTransferIntoFolderOfAnotherRepositoryConflicts(t *testing.T) {
+	source, dest := tasksFixture(t), tasksFixture(t)
+	b, err := source.service.Store.ExportTransfer(ctx, source.operator.Token, TransferExportRequest{Context: source.ref(0), TransferID: opaqueID(), Repository: "example.com/team/repo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	workspace := dest.ref(0).WorkspaceID
+	var folder string
+	if err = dest.service.Store.db.QueryRow("SELECT path FROM workspaces WHERE id=?", workspace).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+
+	execTest(t, dest.service.Store, "INSERT INTO workspace_repositories(repository,workspace_id) VALUES('example.com/other/repo',?)", workspace)
+	_, err = dest.service.Store.ImportTransfer(ctx, dest.operator.Token, TransferImportRequest{Bundle: b, AgentHashes: transferHashes(t, source, 0), WorkspacePath: folder})
+	requireCode(t, err, "conflict")
+}
