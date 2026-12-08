@@ -37,7 +37,7 @@ Run `a-stack mail wait --cursor-file /private/worker-a/mail.json` with your Agen
 - By default, unread mentions of you, urgent mail, acknowledgement requests for you and Operator answers wake the wait. Other Agents’ status chatter does not. `--all` wakes on any new mail on your assigned Tasks, but never your own mail.
 - `--cursor-file FILE` is required; stdin (`-`) is not supported. The file may be missing. Wait never creates or advances it, and matching unread mail already present returns immediately. Run `mail check` afterwards to read the mail and save your positions, then restart the wait while workers are active.
 - `--timeout DURATION` takes a positive duration such as `10m` or `1h`; the default is `30m`.
-- Exit 0 prints JSON with `data.count` and `data.tasks[]`, each with `task_id` and `count`, for matching messages on the returned page. This is a wake hint, not a complete inbox count. Exit 5 prints error code `mail_wait_timeout`. Restart after a timeout if workers are still active. A closed Session returns `session_closed`; a revoked credential returns `unauthorized`. Handle those errors instead of restarting blindly.
+- Exit 0 prints JSON with `data.count` and `data.tasks[]`, each with `task_id` and `count`, for matching messages on the returned page. The count tells the Agent to check mail; it is not the full number of unread messages. Exit 5 prints error code `mail_wait_timeout`. Restart after a timeout if workers are still active. A closed Session returns `session_closed`; a revoked credential returns `unauthorized`. Handle those errors instead of restarting blindly.
 - Wait uses existing Session and mail reads with `peek`, so it does not re-arm notices, clear unread-mention waits or acknowledge mail. It holds scan positions only in memory. Polls start 5 seconds apart and back off to 30 seconds; `rate_limited` can request a longer delay through `retry_after_seconds`. The timeout bounds those delays and network reads.
 
 ## Reply and recipients
@@ -46,13 +46,13 @@ Run `a-stack mail wait --cursor-file /private/worker-a/mail.json` with your Agen
 
 The original sender is mentioned automatically if they are still an assignee. An Operator answer has no Agent sender to mention. Use `--no-mention-sender` to skip the automatic mention, or repeat `--mention NAME` to mention additional current assignees. Body mentions still apply. The same operation-ID and retry rules as `mail send` apply; retries keep the original receipt and resolved mentions even if the original sender leaves. Task titles in reply output reflect the current title.
 
-Run `mail recipients --task T` to see the current assignees who can read a message and be mentioned, without sending anything. You must be assigned to T. This is a preview, not a reservation: the send checks membership again in its transaction. The Orchestrator receives mail only when assigned too.
+Run `mail recipients --task T` to see the current assignees who can read a message and be mentioned, without sending anything. You must be assigned to T. It reserves nothing: the send checks membership again in its transaction. The Orchestrator receives mail only when assigned too.
 
 ## Urgent mail
 
 Any current assignee can add `--urgent` to `mail send` or `mail reply`. Use it rarely: a stop request, a blocker or a contract change that the recipient must read before continuing. Mail retains `priority: "normal"` by default or `priority: "urgent"`; priority is part of retry identity and is never inferred from text. It changes scheduling, not authority or permissions.
 
-Urgency needs installed, enabled and enrolled [mail hooks](hooks.md#urgent-mail). At eligible tool-result or prompt boundaries, they check urgent references without the normal 30-second delay. Each successful poll emits at most one fixed, body-free nudge. This does not interrupt a running tool or guarantee when the next boundary occurs. Herdr's one-pending-notice rule is unchanged; hookless Agents keep ordinary mail checks and notices.
+Urgency needs installed, enabled and enrolled [mail hooks](hooks.md#urgent-mail). At eligible tool-result or prompt boundaries, they check urgent references without the normal 30-second delay. Each successful poll emits at most one fixed, body-free nudge. This does not interrupt a running tool or guarantee when the next boundary occurs. Herdr still has at most one pending notice per Agent. Agents without hooks still get mail through mail checks and notices.
 
 New Operator Needs you answers are urgent automatically. Overdue acknowledgement reminders are urgent to hooks too, without changing the original message's priority or creating a new message. Reading a notice never acknowledges a message.
 
@@ -76,7 +76,7 @@ a-stack mail send --task "$task_id" --body 'Please confirm this handoff.' \
 a-stack mail ack --message "$message_id" --operation-id handoff-ack-response-1
 ```
 
-Only a selected current recipient can acknowledge. The service records that Agent's ID and the time. Repeating an acknowledgement does not change its recorded time, even with a new operation ID. Reading, advancing a cursor, submitting a notice, another assignee's acknowledgement, replying, and finishing the Task never acknowledge on your behalf. An acknowledgement means the recipient explicitly accepted the message, not that the work succeeded. It grants no permission and never gates Task completion or opens Needs you.
+Only a selected current recipient can acknowledge. The service records that Agent's ID and the time. Repeating an acknowledgement does not change its recorded time, even with a new operation ID. Reading, advancing a cursor, submitting a notice, another assignee's acknowledgement, replying, and finishing the Task never acknowledge on your behalf. An acknowledgement means only that the recipient accepted the message. It does not show that the work succeeded, grants no permission, does not block finishing the Task and does not open a Needs you question.
 
 Unassignment permanently withdraws outstanding obligations, even after the Agent rejoins. Closed Sessions allow retained reads and matching receipt recovery, but no new acknowledgements. Message reads include `acks`: recipient ID and current name, optional `due_at`, and either `acked_at` or `withdrawn_at` when resolved. The recipient ID is the acknowledgement actor; names are not authority.
 
@@ -135,7 +135,7 @@ A returned cursor points to the last message that the response actually contains
 
 `mail check --cursor-file FILE` keeps your positions in a file that you own. Before fetching mail or printing a page, the check verifies that the cursor folder exists and is writable and that an existing cursor is a regular file. It then reads the file, fetches mail, writes the complete response to stdout, and only then saves the returned positions. A failed or short stdout write leaves the file unchanged. A crash before the save can replay the batch. Run the command again while the output has `more: true`. The service stores no read position; the file is yours.
 
-A successful stdout write is not proof that a harness delivered its tool result or that an Agent understood it. This is an output checkpoint, not an acknowledgment. To replay history after a lost tool result, use a new cursor file or `mail read` without a cursor.
+A successful stdout write is not proof that a harness delivered its tool result or that an Agent understood it. The save only records what was printed; it does not acknowledge mail. To replay history after a lost tool result, use a new cursor file or `mail read` without a cursor.
 
 - The CLI creates the file if it is missing. It writes a temporary file with mode 0600, syncs it and renames it over the old one, so a crash never leaves half a file. The folder must exist.
 - If two checks write the same file at once, the last write wins. The other check's mail then shows again in the next check. Nothing is lost.

@@ -6,13 +6,13 @@ Each command prints `{"data": ...}` on stdout. A change returns a receipt: `data
 
 ## Enroll your own hook session
 
-After installing hooks, run `me hook enroll --claude` (or `--codex`, `--pi`, `--opencode`) from your own session in the hook working folder. It detects native session metadata; it does not install config files. With no flag it requires one unambiguous harness. If metadata is missing, pass `--native-session NATIVE_ID` or use your own `me herdr bind`. This local command needs no operation ID or expected revision. Success prints `enrolled: true` with `--json`. Every new native session must enroll; compaction/resume of the same ID needs no repeat.
+After installing hooks, run `me hook enroll --claude` (or `--codex`, `--pi`, `--opencode`) from your own session in the hook working folder. It detects native session metadata; it does not install config files. With no flag it requires one unambiguous harness. If metadata is missing, pass `--native-session NATIVE_ID` or use your own `me herdr bind`. This local command needs no operation ID or expected revision. Success prints `enrolled: true` with `--json`. Every new native session must enroll. After compaction or a resume of the same native session ID, do not enroll again.
 
 ## Relay from your own machine
 
 For an unattended pane connected to a remote service, use `me herdr bind --agent YOUR_ID --expected-revision R --operation-id UNIQUE_ID --relay --notices pane --herdr-executable /absolute/path/to/herdr`. Run inside the pane. Success captures its local target and secret, attaches it and enrolls its native hook session. Human panes use `--notices hook` without relay.
 
-Foreground `a-stack relay --config /private/relay.json` uses only the absolute Agent credential paths listed in that private config; `--once` attempts at most four entries. Follow [relay setup and recovery](../../../docs/notifications.md#relay-notices-on-the-recipients-machine). Do not start a relay without the Operator's authorization or alter their configuration. If enrollment cannot recover its exact staged capture, request Operator clear/credential rotation; retain local interval records. Relay never reads or acknowledges Task mail for you.
+Foreground `a-stack relay --config /private/relay.json` uses only the absolute Agent credential paths listed in that private config; `--once` attempts at most four entries. Follow [relay setup and recovery](../../../docs/notifications.md#relay-notices-on-the-recipients-machine). Do not start a relay without the Operator's authorization or alter their configuration. If enrollment cannot recover its exact staged capture, ask the Operator to clear your runtime and rotate your credential. Keep the local interval records. Relay never reads or acknowledges Task mail for you.
 
 ## Read the Session
 
@@ -99,7 +99,7 @@ me mail check --cursor-file /your/private/folder/mail.json
 - `sender_name` is the sender's Agent name. `mail read` includes your own messages; a `mail check` with a cursor file leaves them out, advances past them and shows `own_skipped` on a Task page that skipped some.
 - Mail with `sender_kind: "operator"`, `sender_name: "Operator"` and an empty `sender_id` is the Operator's answer to the Task's Needs you question. It mentions every assignee. The question is already resolved; do not resolve it again.
 
-Ask for an explicit acknowledgement when a handoff needs confirmation: add `--ack-required` to send or reply, optionally `--ack-from NAME` (repeatable; otherwise all mentions) and `--ack-due 30m`. Check your own `pending_acks` in `mail check`, even when `tasks` is empty; read the message, then use `mail ack --message ID --operation-id YOUR_ID` if you accept it. If you cannot accept it, explain in Task mail instead. Acknowledgements are informational, not proof of completed work or a condition for finishing a Task. Unassignment withdraws an obligation permanently. A handoff includes pending acknowledgements; when `more_acks` is true, inspect each message’s `acks` through paged `mail read`.
+Ask for an explicit acknowledgement when a handoff needs confirmation: add `--ack-required` to send or reply, optionally `--ack-from NAME` (repeatable; otherwise all mentions) and `--ack-due 30m`. Check your own `pending_acks` in `mail check`, even when `tasks` is empty; read the message, then use `mail ack --message ID --operation-id YOUR_ID` if you accept it. If you cannot accept it, explain in Task mail instead. An acknowledgement only records that you accepted the message. It does not prove that work is done, and a Task can finish without it. Unassignment withdraws an obligation permanently. A handoff includes pending acknowledgements; when `more_acks` is true, inspect each message’s `acks` through paged `mail read`.
 
 ### Wait for addressed mail
 
