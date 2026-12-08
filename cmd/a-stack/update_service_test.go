@@ -162,7 +162,7 @@ func TestUpdateRestartsManagedServices(t *testing.T) {
 					t.Fatal(errout)
 				}
 
-				if code != 0 && !strings.Contains(strings.ReplaceAll(errout, `\u0026`, "&"), restartCommand(unit)) {
+				if code != 0 && !strings.Contains(strings.ReplaceAll(errout, `\u0026`, "&"), stack.ServiceCommand("restart")) {
 					t.Fatal(errout)
 				}
 

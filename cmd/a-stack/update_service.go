@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"time"
+
+	"github.com/mzmzeee/a-stack/internal/stack"
 )
 
 // Tests replace these so updates never restart the real service.
@@ -12,17 +14,6 @@ var (
 	updateHealth  = healthContext
 	updateWait    = 15 * time.Second
 )
-
-func restartCommand(unit string) string {
-	switch serviceOS {
-	case "darwin":
-		return "launchctl kickstart -k " + launchdDomain() + "/" + launchdLabel(unit)
-	case "windows":
-		return "schtasks /End /TN " + unit + " && schtasks /Run /TN " + unit
-	default:
-		return "systemctl --user restart " + unit
-	}
-}
 
 func restartService(unit string) error {
 	var out string
@@ -35,7 +26,7 @@ func restartService(unit string) error {
 		if err == nil {
 			for deadline := time.Now().Add(updateWait); taskRunning(unit); time.Sleep(200 * time.Millisecond) {
 				if time.Now().After(deadline) {
-					return updateFailed("Task Scheduler did not stop " + unit + "; restart it manually: " + restartCommand(unit))
+					return updateFailed("Task Scheduler did not stop " + unit + "; restart it manually: " + stack.ServiceCommand("restart"))
 				}
 			}
 
@@ -46,7 +37,7 @@ func restartService(unit string) error {
 	}
 
 	if err != nil {
-		return updateFailed("the binary was updated, but the service restart failed: " + printable(out) + "; restart it manually: " + restartCommand(unit))
+		return updateFailed("the binary was updated, but the service restart failed: " + printable(out) + "; restart it manually: " + stack.ServiceCommand("restart"))
 	}
 
 	return nil
@@ -64,7 +55,7 @@ func restartUpdatedService(target string, noRestart bool, machine bool, stdout i
 
 	hint := "If a-stack serve is running, stop it with Ctrl-C and run a-stack serve again."
 	if running {
-		hint = "Restart the service: " + restartCommand(unit)
+		hint = "Restart the service: " + stack.ServiceCommand("restart")
 	}
 
 	data["restart_hint"] = hint
@@ -73,7 +64,7 @@ func restartUpdatedService(target string, noRestart bool, machine bool, stdout i
 	}
 
 	if !machine {
-		if _, err := io.WriteString(stdout, "Restarting the service: "+restartCommand(unit)+"\n"); err != nil {
+		if _, err := io.WriteString(stdout, "Restarting the service: "+stack.ServiceCommand("restart")+"\n"); err != nil {
 			return "", err
 		}
 	}
@@ -105,7 +96,7 @@ func restartUpdatedService(target string, noRestart bool, machine bool, stdout i
 				message = "the binary was updated, but the service still answers with " + last + "; the service manager runs " + binary + ". Check its ExecStart, plist or task (including a Homebrew Cellar path)"
 			}
 
-			return "", updateFailed(message + "; restart it manually: " + restartCommand(unit))
+			return "", updateFailed(message + "; restart it manually: " + stack.ServiceCommand("restart"))
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
