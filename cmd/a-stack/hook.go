@@ -524,19 +524,17 @@ func (h *hookInstall) run(ctx context.Context) error {
 		return invalid("hooks need the Agent's own folder, not your home folder or a folder above it: every agent started below it would act as this Agent; run hook install in the project folder or pass --worktree")
 	}
 
-	if !h.remove && !h.enrollOnly && !shimsSupported && (h.flags.pi || h.flags.opencode) {
+	if h.enrollOnly {
+		return h.runEnroll(ctx)
+	}
+
+	if !h.remove && !shimsSupported && (h.flags.pi || h.flags.opencode) {
 		flag := "--pi"
 		if h.flags.opencode {
 			flag = "--opencode"
 		}
 
 		return invalid(flag + " needs /bin/sh, so it works only on Linux and macOS")
-	}
-
-	if h.enrollOnly {
-		if err := h.flags.detectNativeSession(); err != nil {
-			return err
-		}
 	}
 
 	// Install replaces only this Agent's hooks in the folder, so two Agents
@@ -574,25 +572,10 @@ func (h *hookInstall) run(ctx context.Context) error {
 		match.agent, match.credential = id.agent, id.credential
 	}
 
-	if h.enrollOnly {
-		if err := h.requireInstalledHooks(); err != nil {
-			return err
-		}
-	}
-
 	if !h.remove {
 		if err := h.enroll(ctx); err != nil {
 			return err
 		}
-	}
-
-	if h.enrollOnly {
-		if h.machine {
-			return json.NewEncoder(h.stdout).Encode(map[string]any{"data": map[string]any{"enrolled": true, "agent_id": id.agent}})
-		}
-
-		_, err := io.WriteString(h.stdout, "Enrolled this native session for a-stack hooks.\n")
-		return err
 	}
 
 	files, err := hookSettings(h.flags, h.project)

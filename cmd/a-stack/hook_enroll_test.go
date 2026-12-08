@@ -398,7 +398,7 @@ func TestHookEnrollLocalWriteErrorIsInvalid(t *testing.T) {
 
 func TestHookEnrollRequiresInstalledHooks(t *testing.T) {
 	f := newTeam(t)
-	hookHome(t)
+	home := hookHome(t)
 	t.Chdir(f.project)
 
 	// No hooks installed for this folder and Agent.
@@ -413,6 +413,65 @@ func TestHookEnrollRequiresInstalledHooks(t *testing.T) {
 
 	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 0 {
 		t.Fatalf("enroll with project hooks: %s", errout)
+	}
+
+	// A user settings file over 1 MiB is still read; a malformed one always
+	// fails, whatever the order the files are read in.
+	userSettings := filepath.Join(home, ".claude", "settings.json")
+	if os.MkdirAll(filepath.Dir(userSettings), 0o700) != nil || os.WriteFile(userSettings, []byte(`{"padding":"`+strings.Repeat("x", 2<<20)+`"}`), 0o600) != nil {
+		t.Fatal("big settings fixture")
+	}
+
+	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 0 {
+		t.Fatalf("enroll with big user settings: %s", errout)
+	}
+
+	if os.WriteFile(userSettings, []byte("{not json"), 0o600) != nil {
+		t.Fatal("malformed settings fixture")
+	}
+
+	for range 16 {
+		if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 2 || !strings.Contains(errout, "cannot read hook settings") {
+			t.Fatalf("enroll with malformed user settings: %d %s", code, errout)
+		}
+	}
+
+	if os.Remove(userSettings) != nil {
+		t.Fatal("remove malformed settings")
+	}
+
+	// Hooks that name an older credential of this Agent never run, as hook
+	// status says, so enroll refuses them too.
+	old := filepath.Join(filepath.Dir(f.workerFile), "old.json")
+	data, err := os.ReadFile(f.workerFile)
+	if err != nil || os.WriteFile(old, data, 0o600) != nil {
+		t.Fatal("old credential fixture")
+	}
+
+	if _, errout, code := f.run("", "hook", "install", "--claude", "--project", "--credential-file", old); code != 0 {
+		t.Fatalf("install with the old credential: %s", errout)
+	}
+
+	c, err := stack.ReadCredential(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c.Token = strings.Repeat("B", 43)
+	if data, err = json.Marshal(c); err != nil || os.WriteFile(old, data, 0o600) != nil {
+		t.Fatal("revoke the old credential")
+	}
+
+	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 2 || !strings.Contains(errout, "older credential of this Agent") {
+		t.Fatalf("enroll over an older credential's hooks: %d %s", code, errout)
+	}
+
+	if out, _, _ := f.run(f.workerFile, "hook", "status", "--claude", "--json"); strings.Contains(out, `"installed":true`) {
+		t.Fatalf("hook status shows an older credential's hooks: %s", out)
+	}
+
+	if _, errout, code := f.run("", "hook", "install", "--claude", "--project", "--credential-file", f.workerFile); code != 0 {
+		t.Fatalf("reinstall: %s", errout)
 	}
 
 	// The folder's hooks belong to another Agent.

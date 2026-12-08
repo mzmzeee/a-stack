@@ -41,7 +41,7 @@ func installedHookCommands(file string) ([]string, error) {
 			Hooks []struct{ Type, Command string }
 		}
 	}
-	if err = json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&doc); err != nil {
+	if err = json.NewDecoder(f).Decode(&doc); err != nil {
 		return nil, invalid("cannot read hook settings: " + file)
 	}
 
@@ -57,6 +57,70 @@ func installedHookCommands(file string) ([]string, error) {
 	}
 
 	return commands, nil
+}
+
+// installedHook is one a-stack hook command found in a settings file, with
+// its worktree resolved.
+type installedHook struct {
+	command  string
+	identity hookIdentity
+}
+
+// forAgent reports whether the hook runs for agent with the credential
+// generation that the hook handler checks.
+func (h installedHook) forAgent(agent, generation string) bool {
+	return h.identity.agent == agent && generation != "" && credentialGeneration(h.identity.credential) == generation
+}
+
+// installedHooks returns the a-stack hooks of harness in its user settings
+// and in the project settings of each root. Hook status and hook enroll both
+// use it, so they agree on which hooks are installed. It reads the files in
+// a fixed order, so the first unreadable file is always the one reported.
+func installedHooks(harness string, roots []string) ([]installedHook, error) {
+	settings, err := hookSettings(hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode"}, false)
+	if err != nil {
+		return nil, err
+	}
+
+	files := []string{settings[harness]}
+	for _, root := range roots {
+		switch {
+		case root == "":
+		case harness == "claude":
+			files = append(files, filepath.Join(root, ".claude", "settings.local.json"))
+		case harness == "codex":
+			files = append(files, filepath.Join(root, ".codex", "hooks.json"))
+		}
+	}
+
+	sort.Strings(files)
+
+	hooks := []installedHook{}
+	for i, file := range files {
+		if i > 0 && file == files[i-1] {
+			continue
+		}
+
+		commands, err := installedHookCommands(file)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, command := range commands {
+			id, ok := installedHookIdentity(command, harness)
+			if !ok {
+				continue
+			}
+
+			if id.worktree, err = stack.ResolvePath(id.worktree); err != nil {
+				continue // the folder is gone, so no hook runs for it
+			}
+
+			hooks = append(hooks, installedHook{command, id})
+		}
+	}
+
+	return hooks, nil
 }
 
 type hookStatusRow struct {
@@ -126,17 +190,13 @@ func hookStatus(ctx context.Context, id hookIdentity, flags hookFlags, machine b
 
 	pending := pendingHooks(id.credential)
 
-	roots := map[string]bool{}
+	roots := []string{e.Worktree}
 	if cwd, err := os.Getwd(); err == nil {
-		roots[cwd] = true
-	}
-
-	if e.Worktree != "" {
-		roots[e.Worktree] = true
+		roots = append(roots, cwd)
 	}
 
 	for _, p := range pending {
-		roots[p.Worktree] = true
+		roots = append(roots, p.Worktree)
 	}
 
 	generation := credentialGeneration(id.credential)
@@ -156,59 +216,36 @@ func hookStatus(ctx context.Context, id hookIdentity, flags hookFlags, machine b
 		f := hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode", nativeSession: flags.nativeSession, nativeAgent: flags.nativeAgent}
 		known := f.detectNativeSession() == nil
 
-		settings, err := hookSettings(f, false)
+		hooks, err := installedHooks(harness, roots)
 		if err != nil {
 			return err
 		}
 
-		files := map[string]bool{settings[harness]: true}
-		for root := range roots {
-			if harness == "claude" {
-				files[filepath.Join(root, ".claude", "settings.local.json")] = true
-			}
-
-			if harness == "codex" {
-				files[filepath.Join(root, ".codex", "hooks.json")] = true
-			}
-		}
-
 		found := map[string]*hookStatusRow{}
-		for file := range files {
-			commands, err := installedHookCommands(file)
-			if err != nil {
-				return err
+		for _, hook := range hooks {
+			if !hook.forAgent(id.agent, generation) {
+				continue
 			}
 
-			for _, command := range commands {
-				installed, ok := installedHookIdentity(command, harness)
-				if !ok || installed.agent != id.agent || credentialGeneration(installed.credential) != generation {
-					continue
-				}
+			worktree, command, installed := hook.identity.worktree, hook.command, hook.identity
+			row := found[worktree]
+			if row == nil {
+				row = &hookStatusRow{Harness: harness, Worktree: worktree, Installed: true, SessionKnown: known}
+				found[worktree] = row
+			}
 
-				worktree, err := stack.ResolvePath(installed.worktree)
-				if err != nil {
-					return err
-				}
+			row.Tagged = row.Tagged || strings.HasSuffix(command, " --harness "+harness)
+			check := id
+			check.harness = harness
+			check.worktree = worktree
+			home, _ := os.UserHomeDir()
+			row.AgentEnrolled = !session.Closed && revision > 0 && !holdsHome(worktree, home) && enrolledHook(check, hookInput{SessionID: e.Session, AgentID: e.Subagent}) == revision
 
-				row := found[worktree]
-				if row == nil {
-					row = &hookStatusRow{Harness: harness, Worktree: worktree, Installed: true, SessionKnown: known}
-					found[worktree] = row
-				}
-
-				row.Tagged = row.Tagged || strings.HasSuffix(command, " --harness "+harness)
-				check := id
-				check.harness = harness
-				check.worktree = worktree
-				home, _ := os.UserHomeDir()
-				row.AgentEnrolled = !session.Closed && revision > 0 && !holdsHome(worktree, home) && enrolledHook(check, hookInput{SessionID: e.Session, AgentID: e.Subagent}) == revision
-
-				row.Enrolled = row.Tagged && row.AgentEnrolled && known && e.Session == f.nativeSession && e.Subagent == f.nativeAgent
-				row.UrgentMail = row.Enrolled && !installed.noMailNudge
-				for _, p := range pending {
-					if p.Harness == harness && p.Worktree == worktree {
-						row.MigrationPending = true
-					}
+			row.Enrolled = row.Tagged && row.AgentEnrolled && known && e.Session == f.nativeSession && e.Subagent == f.nativeAgent
+			row.UrgentMail = row.Enrolled && !installed.noMailNudge
+			for _, p := range pending {
+				if p.Harness == harness && p.Worktree == worktree {
+					row.MigrationPending = true
 				}
 			}
 		}

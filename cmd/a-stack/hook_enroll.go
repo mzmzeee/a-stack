@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -191,6 +192,22 @@ func enrolledHook(id hookIdentity, in hookInput) int64 {
 	return 0
 }
 
+// oneHarness returns the one harness the flags name.
+func (f hookFlags) oneHarness() (string, error) {
+	names := []string{}
+	for name, on := range map[string]bool{"claude": f.claude, "codex": f.codex, "pi": f.pi, "opencode": f.opencode} {
+		if on {
+			names = append(names, name)
+		}
+	}
+
+	if len(names) != 1 {
+		return "", invalid("choose exactly one harness to enroll")
+	}
+
+	return names[0], nil
+}
+
 // Session variables are read only for an explicit enroll command. A cwd or
 // a generic harness marker never enrolls a hook event.
 func (f *hookFlags) detectNativeSession() error {
@@ -249,73 +266,70 @@ func (f *hookFlags) detectNativeSession() error {
 	return nil
 }
 
-// requireInstalledHooks refuses to enroll when no a-stack hook command for
-// this Agent is installed for the folder, so enrollment cannot report success
-// while the hooks stay silent. Hooks of another Agent in the same folder are
-// named, because the fix is to install for this Agent there.
+// runEnroll enrolls the current native session for the hooks installed for
+// this Agent in the worktree.
+func (h *hookInstall) runEnroll(ctx context.Context) error {
+	if err := h.flags.detectNativeSession(); err != nil {
+		return err
+	}
+
+	if _, err := h.command(ctx); err != nil {
+		return err
+	}
+
+	if err := h.requireInstalledHooks(); err != nil {
+		return err
+	}
+
+	if err := h.enroll(ctx); err != nil {
+		return err
+	}
+
+	if h.machine {
+		return json.NewEncoder(h.stdout).Encode(map[string]any{"data": map[string]any{"enrolled": true, "agent_id": h.identity.agent}})
+	}
+
+	_, err := io.WriteString(h.stdout, "Enrolled this native session for a-stack hooks.\n")
+
+	return err
+}
+
+// requireInstalledHooks refuses to enroll unless hook status would show this
+// Agent's hooks for the worktree as installed, so enrollment cannot report
+// success while the hooks stay silent. Hooks of another Agent or of an older
+// credential in the folder are named, because the fix is to install again.
 func (h *hookInstall) requireInstalledHooks() error {
-	harness := ""
-	for name, enabled := range map[string]bool{"claude": h.flags.claude, "codex": h.flags.codex, "pi": h.flags.pi, "opencode": h.flags.opencode} {
-		if enabled {
-			if harness != "" {
-				return invalid("choose exactly one harness to enroll")
-			}
-
-			harness = name
-		}
-	}
-
-	if harness == "" {
-		return invalid("choose a harness to enroll")
-	}
-
-	settings, err := hookSettings(h.flags, false)
+	harness, err := h.flags.oneHarness()
 	if err != nil {
 		return err
 	}
 
-	files := map[string]bool{}
-	if file := settings[harness]; file != "" {
-		files[file] = true
+	roots := []string{h.identity.worktree}
+	if dir, err := os.Getwd(); err == nil {
+		roots = append(roots, dir)
 	}
 
-	if harness == "claude" || harness == "codex" {
-		name := ".claude/settings.local.json"
-		if harness == "codex" {
-			name = ".codex/hooks.json"
-		}
-
-		if dir, err := os.Getwd(); err == nil {
-			files[filepath.Join(dir, filepath.FromSlash(name))] = true
-		}
-
-		files[filepath.Join(h.identity.worktree, filepath.FromSlash(name))] = true
+	hooks, err := installedHooks(harness, roots)
+	if err != nil {
+		return err
 	}
 
-	otherAgent := false
-	for file := range files {
-		commands, err := installedHookCommands(file)
-		if err != nil {
-			return err
-		}
-
-		for _, command := range commands {
-			installed, ok := installedHookIdentity(command, harness)
-			if !ok {
-				continue
-			}
-
-			worktree, err := stack.ResolvePath(installed.worktree)
-			if err != nil || worktree != h.identity.worktree {
-				continue
-			}
-
-			if installed.agent == h.identity.agent {
-				return nil
-			}
-
+	generation := credentialGeneration(h.identity.credential)
+	otherAgent, oldCredential := false, false
+	for _, hook := range hooks {
+		switch {
+		case hook.identity.worktree != h.identity.worktree:
+		case hook.identity.agent != h.identity.agent:
 			otherAgent = true
+		case !hook.forAgent(h.identity.agent, generation):
+			oldCredential = true
+		default:
+			return nil
 		}
+	}
+
+	if oldCredential {
+		return invalid("the a-stack hooks for " + printable(h.identity.worktree) + " name an older credential of this Agent; run hook install there again")
 	}
 
 	if otherAgent {
@@ -335,20 +349,13 @@ func (h *hookInstall) enroll(ctx context.Context) error {
 		return nil
 	}
 
-	harness := ""
-	for name, enabled := range map[string]bool{"claude": h.flags.claude, "codex": h.flags.codex, "pi": h.flags.pi, "opencode": h.flags.opencode} {
-		if enabled {
-			if harness != "" {
-				return invalid("choose exactly one harness to enroll")
-			}
-
-			harness = name
-		}
+	harness, err := h.flags.oneHarness()
+	if err != nil {
+		return err
 	}
 
 	state := h.identity.state
 	if state == "" {
-		var err error
 		state, err = stack.DefaultStateDir()
 		if err != nil {
 			return err
