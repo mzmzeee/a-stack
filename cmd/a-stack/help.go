@@ -125,7 +125,7 @@ var helpGroups = []helpGroup{
 	}},
 	{"Herdr", []helpRow{
 		{"relay", "", "Run a foreground machine-local notice relay from private config"},
-		{"herdr bind", "", "Bind your Agent to its own Herdr pane; replace a proven stale target (live: Operator agent rebind --clear-runtime first)"},
+		{"herdr bind", "", "Bind your Agent to its own Herdr pane, or replace a proven stale target"},
 		{"herdr focus", "", "Show an Agent's Herdr pane (Operator)"},
 	}},
 	{"Notices", []helpRow{
@@ -355,7 +355,7 @@ func flagLabel(fs *flag.FlagSet, name string) string {
 var flagValues = map[string]string{
 	"harness": "NAME", "native-session": "ID", "native-agent": "ID",
 	"remote": "NAME", "transfer-id": "ID",
-	"code": "CODE", "state-dir": "DIR", "agent-files": "FILE", "credential-file": "FILE", "as": "KIND", "listen": "ADDR", "destination": "FILE", "output": "FILE",
+	"code": "CODE", "config": "FILE", "state-dir": "DIR", "agent-files": "FILE", "credential-file": "FILE", "as": "KIND", "listen": "ADDR", "destination": "FILE", "output": "FILE",
 	"herdr-executable": "FILE", "workspace": "ID", "session": "ID", "operation-id": "ID", "path": "DIR",
 	"name": "NAME", "orchestrator": "NAME", "agent": "ID", "worktree": "DIR", "new-credential-file": "FILE", "runtime-id": "ID",
 	"runtime-file": "FILE", "runtime-state": "STATE", "expected-revision": "N", "limit": "N", "after": "CURSOR",
@@ -363,7 +363,7 @@ var flagValues = map[string]string{
 	"reason": "TEXT", "summary": "TEXT", "question": "TEXT", "question-id": "ID", "text": "TEXT", "note": "TEXT", "location": "PATH",
 	"reference-revision": "REV", "reference": "ID", "from": "ID", "to": "ID", "body-file": "FILE",
 	"page-kind": "KIND", "read-revision": "N", "known-revision": "N", "body": "TEXT", "ack-from": "NAME", "ack-due": "DURATION", "mention": "NAME", "message": "ID",
-	"timeout": "DURATION", "cursor": "CURSOR", "cursor-file": "FILE", "after-task": "TOKEN", "task-limit": "N", "assign": "AGENT", "shell": "SHELL",
+	"timeout": "DURATION", "cursor": "CURSOR", "cursor-file": "FILE", "notices": "MODE", "after-task": "TOKEN", "task-limit": "N", "assign": "AGENT", "shell": "SHELL",
 }
 
 // hookFlagText is the text of shared flags that mean something else in the
@@ -379,6 +379,10 @@ func flagText(fs *flag.FlagSet, command, name string) string {
 	text := fs.Lookup(name).Usage
 	if hook, ok := hookFlagText[name]; ok && isHookCommand(command) {
 		text = hook
+	}
+
+	if harness, ok := map[string]string{"claude": "Claude Code", "codex": "Codex", "pi": "Pi", "opencode": "OpenCode"}[name]; ok && command == "hook enroll" {
+		text = harness + " (default: the one harness detected)"
 	}
 
 	if command == "mail wait" {
