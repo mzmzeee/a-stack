@@ -201,6 +201,16 @@ func TestLaunchdInstallRefusesAForegroundServe(t *testing.T) {
 	if _, err := os.Stat(file); !os.IsNotExist(err) || !slices.Equal(f.calls, []string{"print gui/U/dev.a-stack"}) {
 		t.Fatalf("install changed something: %v %v", err, f.calls)
 	}
+
+	// A loaded agent that does not run owns nothing either, as after launchctl kill.
+	f.calls = nil
+	f.replies["print gui/U/dev.a-stack"] = func() (string, error) {
+		return "gui/501/dev.a-stack = {\n\tstate = not running\n}", nil
+	}
+
+	if _, errout = runService(t, 1, "install", "--state-dir", state); !strings.Contains(errout, "outside launchd; press Ctrl-C") || !slices.Equal(f.calls, []string{"print gui/U/dev.a-stack"}) {
+		t.Fatalf("stopped agent: %v %s", f.calls, errout)
+	}
 }
 
 func TestLaunchdInstallFailures(t *testing.T) {

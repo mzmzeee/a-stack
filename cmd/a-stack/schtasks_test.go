@@ -17,6 +17,7 @@ import (
 type fakeTasks struct {
 	calls   []string
 	task    string
+	running bool // /Run starts the task, /End stops it
 	replies map[string]func() (string, error)
 }
 
@@ -40,6 +41,14 @@ func schtasksSetup(t *testing.T) (f *fakeTasks, exe, state string) {
 	taskName = func() (string, error) { return "a-stack-S-1-5-21-1234", nil }
 	taskUser = func() (string, error) { return `DESKTOP\me & you`, nil }
 	runCommand = func(name string, args ...string) (string, error) {
+		if name == "powershell.exe" && strings.Contains(args[len(args)-1], "Get-ScheduledTask") { // taskRunning
+			if f.running && f.task != "" {
+				return "4", nil
+			}
+
+			return "3", nil
+		}
+
 		if name != "schtasks" {
 			t.Fatalf("unexpected command %s %v", name, args)
 		}
@@ -62,10 +71,16 @@ func schtasksSetup(t *testing.T) (f *fakeTasks, exe, state string) {
 		call := strings.Join(args, " ")
 		f.calls = append(f.calls, call)
 		if reply := f.replies[call]; reply != nil {
-			return reply()
+			out, err := reply()
+			f.running = f.running || args[0] == "/Run" && err == nil
+			return out, err
 		}
 
 		switch args[0] {
+		case "/Run":
+			f.running = true
+		case "/End":
+			f.running = false
 		case "/Query":
 			if f.task == "" {
 				return "ERROR: The system cannot find the file specified.", errExit
@@ -174,7 +189,7 @@ func TestSchtasksReplacesUnescapedPercentAction(t *testing.T) {
 	_ = xml.EscapeText(&command, []byte(windowsArg(exe)))
 	_ = xml.EscapeText(&args, []byte("serve --state-dir "+windowsArg(state)))
 
-	f.task = `<Task><Settings><Enabled>true</Enabled></Settings><Actions><Exec><Command>` + command.String() + `</Command><Arguments>` + args.String() + `</Arguments></Exec></Actions></Task>`
+	f.task, f.running = `<Task><Settings><Enabled>true</Enabled></Settings><Actions><Exec><Command>`+command.String()+`</Command><Arguments>`+args.String()+`</Arguments></Exec></Actions></Task>`, true
 	out, _ := runService(t, 0, "install", "--state-dir", state)
 	if !strings.Contains(out, "Updated the Task Scheduler task") || !strings.Contains(f.task, taskEncodedPrefix) {
 		t.Fatal("unsafe old action kept", out)
@@ -257,7 +272,7 @@ func TestSchtasksInstallStatusUninstall(t *testing.T) {
 }
 
 func TestSchtasksInstallRefusesAForegroundServe(t *testing.T) {
-	f, _, state := schtasksSetup(t)
+	f, exe, state := schtasksSetup(t)
 	startTestService(t, state)
 
 	_, errout := runService(t, 1, "install", "--state-dir", state)
@@ -267,6 +282,17 @@ func TestSchtasksInstallRefusesAForegroundServe(t *testing.T) {
 
 	if f.task != "" || !slices.Equal(f.calls, []string{"/Query /TN a-stack-S-1-5-21-1234 /XML"}) {
 		t.Fatalf("install changed something: %v", f.calls)
+	}
+
+	// An installed task that does not run owns nothing either, as after a stop.
+	task, err := renderTask(`DESKTOP\me & you`, exe, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.task, f.calls = task, nil
+	if _, errout = runService(t, 1, "install", "--state-dir", state); !strings.Contains(errout, "outside Task Scheduler; press Ctrl-C") || f.task != task || !slices.Equal(f.calls, []string{"/Query /TN a-stack-S-1-5-21-1234 /XML"}) {
+		t.Fatalf("stopped task: %v %s", f.calls, errout)
 	}
 }
 

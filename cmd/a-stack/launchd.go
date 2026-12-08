@@ -215,9 +215,11 @@ func launchdInstall(label, target, file, state, log string, data map[string]any)
 		return nil, err
 	}
 
-	// Only one service can own a state directory, as with systemd.
-	loaded := launchdState(label) != ""
-	if !loaded {
+	// Only one service can own a state directory, as with systemd. A loaded
+	// agent that launchd does not run now owns nothing.
+	active := launchdState(label)
+	loaded := active != ""
+	if active != "running" {
 		if _, _, err := health(state); err == nil {
 			return nil, &stack.Error{Code: "conflict", Message: "a-stack serve already runs for " + state + " outside launchd; press Ctrl-C in its terminal first, then run a-stack service install again"}
 		}

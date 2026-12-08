@@ -333,10 +333,13 @@ func schtasksInstall(name, state, log string, data map[string]any) ([]string, er
 	}
 
 	old, installed := queryTask(name)
-	_, _, healthErr := health(state)
-	// Only one service can own a state directory, as with systemd.
-	if !installed && healthErr == nil {
-		return nil, &stack.Error{Code: "conflict", Message: "a-stack serve already runs for " + state + " outside Task Scheduler; press Ctrl-C in its terminal first, then run a-stack service install again"}
+	// Only one service can own a state directory, as with systemd. An
+	// installed task that does not run now owns nothing.
+	running := taskRunning(name)
+	if !running {
+		if _, _, err := health(state); err == nil {
+			return nil, &stack.Error{Code: "conflict", Message: "a-stack serve already runs for " + state + " outside Task Scheduler; press Ctrl-C in its terminal first, then run a-stack service install again"}
+		}
 	}
 
 	if err := configureServiceShare(state, data); err != nil {
@@ -375,7 +378,6 @@ func schtasksInstall(name, state, log string, data map[string]any) ([]string, er
 		}
 	}
 
-	running := installed && healthErr == nil
 	if !running {
 		if out, err := schtasks("/Run", "/TN", name); err != nil {
 			// A new task that cannot run goes again, so that the failed
