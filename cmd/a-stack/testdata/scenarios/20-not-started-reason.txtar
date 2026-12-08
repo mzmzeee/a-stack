@@ -1,0 +1,6 @@
+# A cancel reason that reads "Not started", the starting reason of a new Task,
+# is stored and shown like any other reason.
+as WORKER task status --task $TASK --progress cancelled --reason 'Not started' --expected-revision 2 --operation-id scenario-cancel
+as WORKER task show --task $TASK
+stdout '"progress":"cancelled"'
+stdout '"reason":"Not started"'

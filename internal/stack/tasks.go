@@ -799,6 +799,8 @@ func (e *taskEdit) status() error {
 		return failure("conflict", "reopen the Task before another progress update")
 	}
 
+	// The new progress picks the default text that setText compares with.
+	task.Progress = r.Progress
 	var err error
 	switch r.Progress {
 	case "waiting":
@@ -834,7 +836,6 @@ func (e *taskEdit) status() error {
 		return err
 	}
 
-	task.Progress = r.Progress
 	e.change.Progress = r.Progress
 	if r.Progress == "finished" || r.Progress == "cancelled" {
 		task.EndedAt = now()
