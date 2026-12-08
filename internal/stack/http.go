@@ -507,7 +507,14 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) (json.Ra
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	response, err := c.HTTP.Do(req)
+	client := c.HTTP
+	if slowRequest(path) && client.Timeout != 0 {
+		slow := *client
+		slow.Timeout = slowRequestTimeout
+		client = &slow
+	}
+
+	response, err := client.Do(req)
 	if err != nil {
 		if strings.HasPrefix(c.Discovery.URL, "https://") {
 			return nil, unreachable("cannot reach remote a-stack; check the server and Tailscale connection, then retry the same operation ID")

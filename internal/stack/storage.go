@@ -196,6 +196,7 @@ func (s *Service) storageHTTP(w http.ResponseWriter, r *http.Request, token stri
 		if r.Method != http.MethodPost {
 			err = failure("invalid_input", "POST required")
 		} else if err = operator(p); err == nil {
+			allowSlowRequest(w)
 			if err = requestJSON(w, r, &request); err == nil {
 				data, err = s.Store.Backup(r.Context(), token, request.Destination)
 			}

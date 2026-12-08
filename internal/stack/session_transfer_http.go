@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+	"time"
 )
 
 const MaxTransferBytes = 64 << 20
@@ -20,6 +21,24 @@ func apiSizeLimit(path string) int {
 	}
 
 	return MaxRequestBytes
+}
+
+// slowRequestTimeout bounds a transfer of up to MaxTransferBytes over a slow
+// tailnet relay, or the backup of a large database. Every other request keeps
+// the usual client and server limits.
+const slowRequestTimeout = 5 * time.Minute
+
+func slowRequest(path string) bool {
+	return path == "/v1/session/transfer/export" || path == "/v1/session/transfer/import" || path == "/v1/storage/backup"
+}
+
+// allowSlowRequest lifts the server's read and write limits for one request
+// that has passed authentication.
+func allowSlowRequest(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(slowRequestTimeout)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
 }
 
 func transferJSON(w http.ResponseWriter, r *http.Request, target any) error {
@@ -76,6 +95,7 @@ func (s *Service) transferHTTP(w http.ResponseWriter, r *http.Request, token str
 		}
 
 		defer s.transferBusy.Store(false)
+		allowSlowRequest(w)
 	}
 
 	var data any
