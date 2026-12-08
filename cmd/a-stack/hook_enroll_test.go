@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -375,20 +374,20 @@ func TestHookNativeSessionUsesPiHeaderNotFilename(t *testing.T) {
 func TestHookEnrollLocalWriteErrorIsInvalid(t *testing.T) {
 	hookHome(t)
 
-	// A file where the cache folder belongs makes the machine marker and the
-	// enrollment file unwritable.
-	blocked := filepath.Join(t.TempDir(), "blocked")
-	if err := os.WriteFile(blocked, []byte("x"), 0o600); err != nil {
+	// A file where the a-stack cache folder belongs makes the machine marker
+	// and the enrollment file unwritable. The cache folder is the platform's,
+	// such as ~/Library/Caches on macOS.
+	cache, err := os.UserCacheDir()
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	if runtime.GOOS == "windows" {
-		t.Setenv("LOCALAPPDATA", blocked)
-	} else {
-		t.Setenv("XDG_CACHE_HOME", blocked)
+	blocked := filepath.Dir(hookCacheDir(cache, "agent"))
+	if os.MkdirAll(filepath.Dir(blocked), 0o700) != nil || os.WriteFile(blocked, []byte("x"), 0o600) != nil {
+		t.Fatal("blocked cache fixture")
 	}
 
-	_, err := hookMachine(true)
+	_, err = hookMachine(true)
 
 	var stackErr *stack.Error
 	if !errors.As(err, &stackErr) || stackErr.Code != "invalid_input" || stackErr.Retryable || !strings.Contains(stackErr.Message, "cannot write the hook enrollment in") {
