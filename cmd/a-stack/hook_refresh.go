@@ -35,6 +35,19 @@ func legacyHookCommand(command string) bool {
 	return filepath.IsAbs(filepath.FromSlash(exe)) && (filepath.Base(exe) == "a-stack" || filepath.Base(exe) == "a-stack.exe" || filepath.FromSlash(exe) == current)
 }
 
+// refreshedHookCommand returns command in its current form, or "" when refresh
+// leaves it alone. Besides untagged released commands, it fixes tagged ones
+// whose form changed, such as Codex commands tagged on Windows before they
+// started with the call operator.
+func refreshedHookCommand(command, harness, goos string) string {
+	untagged := strings.TrimSuffix(command, " --harness "+harness)
+	if updated := harnessHookCommand(untagged, harness, goos); legacyHookCommand(command) || untagged != command && legacyHookCommand(untagged) && updated != command {
+		return updated
+	}
+
+	return ""
+}
+
 func refreshHookCommands(file, harness string) (bool, error) {
 	info, err := os.Lstat(file)
 	if os.IsNotExist(err) {
@@ -104,16 +117,23 @@ func refreshHookCommands(file, harness string) (bool, error) {
 			groupChanged := false
 			for _, hook := range hooks {
 				var kind, command string
-				if json.Unmarshal(hook["type"], &kind) != nil || kind != "command" || json.Unmarshal(hook["command"], &command) != nil || !legacyHookCommand(command) {
+				if json.Unmarshal(hook["type"], &kind) != nil || kind != "command" || json.Unmarshal(hook["command"], &command) != nil {
 					continue
 				}
 
-				id, _ := installedHookIdentity(command, harness)
-				if err := markHookPending(id); err != nil {
-					return false, err
+				updated := refreshedHookCommand(command, harness, runtime.GOOS)
+				if updated == "" {
+					continue
 				}
 
-				hook["command"], _ = json.Marshal(harnessHookCommand(command, harness, runtime.GOOS))
+				if legacyHookCommand(command) {
+					id, _ := installedHookIdentity(command, harness)
+					if err := markHookPending(id); err != nil {
+						return false, err
+					}
+				}
+
+				hook["command"], _ = json.Marshal(updated)
 				groupChanged = true
 			}
 

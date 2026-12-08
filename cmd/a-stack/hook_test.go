@@ -1217,6 +1217,16 @@ func TestHookCodexCommandOnWindowsUsesCallOperator(t *testing.T) {
 		t.Fatal("the call operator was added twice")
 	}
 
+	// Refresh adds the call operator to Codex commands tagged before it existed,
+	// and leaves current commands alone.
+	if refreshedHookCommand(command+" --harness codex", "codex", "windows") != got || refreshedHookCommand(command, "codex", "windows") != got {
+		t.Fatal("refresh did not add the call operator")
+	}
+
+	if refreshedHookCommand(got, "codex", "windows") != "" || refreshedHookCommand(command+" --harness codex", "codex", "linux") != "" || refreshedHookCommand(command+" --harness claude", "claude", "windows") != "" {
+		t.Fatal("refresh rewrote a current command")
+	}
+
 	id, ok := installedHookIdentity(got, "codex")
 	if !ok || id.agent != agent || id.credential != filepath.FromSlash("C:/creds/w.json") {
 		t.Fatalf("installed identity: %+v %v", id, ok)
