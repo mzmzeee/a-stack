@@ -82,7 +82,7 @@ func installedHooks(harness string, roots []string) ([]installedHook, error) {
 
 	files := []string{settings[harness]}
 	for _, root := range roots {
-		if file, ok := projectHookSettings(root, harness); root != "" && ok {
+		if file, ok := projectHookSettings(root, harness); ok {
 			files = append(files, file)
 		}
 	}

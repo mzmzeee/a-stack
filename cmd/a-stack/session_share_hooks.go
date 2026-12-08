@@ -31,7 +31,7 @@ func shareHookInventory(worktrees []string) ([]shareHook, error) {
 
 	for _, tree := range worktrees {
 		for _, harness := range harnesses {
-			if file, ok := projectHookSettings(tree, harness); tree != "" && ok {
+			if file, ok := projectHookSettings(tree, harness); ok {
 				files[file] = harness
 			}
 		}

@@ -472,7 +472,7 @@ func writeShim(harness, list string, remove bool) (string, bool, error) {
 		return file, true, nil
 	}
 
-	if data, err := os.ReadFile(list); err == nil {
+	if data, err := readHookSettings(list); err == nil {
 		doc := map[string]json.RawMessage{}
 		if json.Unmarshal(data, &doc) != nil || doc["hooks"] != nil {
 			return file, false, nil // another folder's hooks still use it

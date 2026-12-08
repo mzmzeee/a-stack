@@ -26,10 +26,10 @@ func (f hookFlags) selects(harness string) bool {
 
 // projectHookSettings returns the project settings file of harness in dir:
 // Claude Code's settings.local.json, so it is not committed, or Codex's
-// hooks.json. Other harnesses have no project hooks.
+// hooks.json. Other harnesses, and an empty dir, have no project hooks.
 func projectHookSettings(dir, harness string) (string, bool) {
 	name, ok := map[string]string{"claude": filepath.Join(".claude", "settings.local.json"), "codex": filepath.Join(".codex", "hooks.json")}[harness]
-	return filepath.Join(dir, name), ok
+	return filepath.Join(dir, name), ok && dir != ""
 }
 
 // harnessHookCommand tags command with its harness. Codex on Windows runs

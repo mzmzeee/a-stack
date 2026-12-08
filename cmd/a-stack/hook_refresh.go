@@ -41,7 +41,11 @@ func legacyHookCommand(command string) bool {
 // started with the call operator.
 func refreshedHookCommand(command, harness, goos string) string {
 	untagged := strings.TrimSuffix(command, " --harness "+harness)
-	if updated := harnessHookCommand(untagged, harness, goos); legacyHookCommand(command) || untagged != command && legacyHookCommand(untagged) && updated != command {
+	updated := harnessHookCommand(untagged, harness, goos)
+
+	released := legacyHookCommand(command)
+	staleTagged := untagged != command && legacyHookCommand(untagged) && updated != command
+	if released || staleTagged {
 		return updated
 	}
 
