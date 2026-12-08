@@ -176,9 +176,17 @@ func mailCursorIdentity(client *stack.Client, ref stack.Context) string {
 // Task ID, so the check takes it out of the map before it sends the map.
 const scanKey = "next_task"
 
+// mailCheckTask is one Task page of mail check output. OwnSkipped counts the
+// caller's own messages that a check with a cursor file left out.
+type mailCheckTask struct {
+	stack.MailPage
+	OwnSkipped int `json:"own_skipped,omitempty"`
+}
+
 type mailCheckOutput struct {
 	stack.MailCheckPage
-	Hint string `json:"hint,omitempty"`
+	Tasks []mailCheckTask `json:"tasks"`
+	Hint  string          `json:"hint,omitempty"`
 }
 
 // mailCheck calls deliver before saving a cursor file, and returns nil data
@@ -233,8 +241,12 @@ func mailCheck(ctx context.Context, client *stack.Client, r stack.MailCheckReque
 		return nil, &stack.Error{Code: "storage_unavailable", Message: "unexpected mail check response", Retryable: true}
 	}
 
-	out := mailCheckOutput{MailCheckPage: envelope.Data}
+	out := mailCheckOutput{MailCheckPage: envelope.Data, Tasks: []mailCheckTask{}}
 	if !save {
+		for _, page := range envelope.Data.Tasks {
+			out.Tasks = append(out.Tasks, mailCheckTask{MailPage: page})
+		}
+
 		if out.More {
 			out.Hint = "more mail is waiting; without --cursor-file each check starts again at the first message"
 		}
@@ -242,34 +254,31 @@ func mailCheck(ctx context.Context, client *stack.Client, r stack.MailCheckReque
 		return json.Marshal(map[string]any{"data": out})
 	}
 
-	sender := ""
-	if client != nil {
-		sender = client.Credential.AgentName
+	// Own mail is matched by the authenticated Agent ID: names can change,
+	// and the Operator's mail has no sender ID.
+	session, err := inspectSession(ctx, client, r.Context)
+	if err != nil {
+		return nil, err
 	}
 
 	cursors := r.Cursors
-	out.Tasks = []stack.MailPage{}
 	for _, page := range envelope.Data.Tasks {
 		cursors[page.TaskID] = page.Cursor
 		partial = partial || page.More
 
-		if sender != "" {
-			kept := make([]stack.MailMessage, 0, len(page.Messages))
-			for _, message := range page.Messages {
-				// Operator mail has SenderKind "operator" and is never the caller's own.
-				if message.SenderKind != "operator" && message.SenderName == sender {
-					page.OwnSkipped++
-					continue
-				}
-
-				kept = append(kept, message)
+		task := mailCheckTask{MailPage: page}
+		task.Messages = []stack.MailMessage{}
+		for _, message := range page.Messages {
+			if session.YourAgentID != "" && message.SenderID == session.YourAgentID {
+				task.OwnSkipped++
+				continue
 			}
 
-			page.Messages = kept
+			task.Messages = append(task.Messages, message)
 		}
 
-		if len(page.Messages) > 0 || page.More || page.OwnSkipped > 0 {
-			out.Tasks = append(out.Tasks, page)
+		if len(task.Messages) > 0 || task.More || task.OwnSkipped > 0 {
+			out.Tasks = append(out.Tasks, task)
 		}
 	}
 

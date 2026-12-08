@@ -275,13 +275,12 @@ func TestCLIMailCheckCursorFileSkipsOwnMessages(t *testing.T) {
 	f.receipt(f.workerFile, f.scoped("mail", "send", "--task", f.task, "--body", "mine", "--operation-id", "skip-own")...)
 	f.receipt(f.orchFile, f.scoped("mail", "send", "--task", f.task, "--body", "theirs", "--operation-id", "skip-other")...)
 
-	file := filepath.Join(t.TempDir(), "cursor.json")
 	type page struct {
 		TaskID     string              `json:"task_id"`
 		Messages   []stack.MailMessage `json:"messages"`
 		OwnSkipped int                 `json:"own_skipped"`
 	}
-	check := func() []page {
+	check := func(credential, file string) []page {
 		t.Helper()
 
 		var envelope struct {
@@ -289,7 +288,7 @@ func TestCLIMailCheckCursorFileSkipsOwnMessages(t *testing.T) {
 				Tasks []page `json:"tasks"`
 			} `json:"data"`
 		}
-		out, errout, code := f.run(f.workerFile, f.scoped("mail", "check", "--cursor-file", file)...)
+		out, errout, code := f.run(credential, f.scoped("mail", "check", "--cursor-file", file)...)
 		if code != 0 || json.Unmarshal([]byte(out), &envelope) != nil {
 			t.Fatalf("check: %d %s %s", code, out, errout)
 		}
@@ -297,12 +296,30 @@ func TestCLIMailCheckCursorFileSkipsOwnMessages(t *testing.T) {
 		return envelope.Data.Tasks
 	}
 
-	first := check()
-	if len(first) != 1 || first[0].TaskID != f.task || first[0].OwnSkipped != 1 || len(first[0].Messages) != 1 || first[0].Messages[0].Body != "theirs" {
-		t.Fatalf("own messages were not skipped: %+v", first)
+	// Own mail is matched by sender ID, not by the name in the credential
+	// file: a file without a name still skips it, and a stale name that is
+	// now a co-assignee's hides none of that Agent's mail.
+	stale := filepath.Join(filepath.Dir(f.workerFile), "stale.json")
+	c, err := stack.ReadCredential(f.workerFile)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if second := check(); len(second) != 0 {
-		t.Fatalf("cursor did not advance past own mail: %+v", second)
+	c.AgentName = "01-orchestrator"
+	if data, err := json.Marshal(c); err != nil || os.WriteFile(stale, data, 0o600) != nil {
+		t.Fatal("stale credential fixture")
+	}
+
+	for _, credential := range []string{f.workerFile, legacyCopy(t, f.workerFile), stale} {
+		file := filepath.Join(t.TempDir(), "cursor.json")
+
+		first := check(credential, file)
+		if len(first) != 1 || first[0].TaskID != f.task || first[0].OwnSkipped != 1 || len(first[0].Messages) != 1 || first[0].Messages[0].Body != "theirs" {
+			t.Fatalf("%s: own messages were not skipped: %+v", filepath.Base(credential), first)
+		}
+
+		if second := check(credential, file); len(second) != 0 {
+			t.Fatalf("%s: cursor did not advance past own mail: %+v", filepath.Base(credential), second)
+		}
 	}
 }

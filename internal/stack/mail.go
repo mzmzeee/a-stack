@@ -87,7 +87,6 @@ type MailPage struct {
 	Messages    []MailMessage `json:"messages"`
 	Cursor      string        `json:"cursor"`
 	More        bool          `json:"more"`
-	OwnSkipped  int           `json:"own_skipped,omitempty"`
 }
 type MailCheckRequest struct {
 	Context

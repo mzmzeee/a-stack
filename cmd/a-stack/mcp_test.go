@@ -384,7 +384,7 @@ func TestMCPMailCheckCursorFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "cursor.json")
 	worker := newMCPClientTest(t, f, f.workerFile, false, "--cursor-file", file)
 
-	var first stack.MailCheckPage
+	var first mailCheckOutput
 	if json.Unmarshal(worker.tool("mail_check", map[string]any{}, ""), &first) != nil || len(first.Tasks) != 1 {
 		t.Fatalf("cursor check: %+v", first)
 	}
