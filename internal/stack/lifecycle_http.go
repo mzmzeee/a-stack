@@ -3,6 +3,8 @@ package stack
 import (
 	"context"
 	"net/http"
+	"path"
+	"strings"
 )
 
 func listBounds(r *ListRequest) error {
@@ -253,89 +255,52 @@ func (s *Service) lifecycleHTTP(w http.ResponseWriter, r *http.Request, token st
 		return true
 	}
 
-	var request any
+	ctx, route := r.Context(), r.URL.Path
 	switch r.URL.Path {
 	case "/v1/workspace/create":
-		request = &WorkspaceCreateRequest{}
+		postJSON(w, r, func(q WorkspaceCreateRequest) (any, error) { return s.Store.CreateWorkspace(ctx, token, q) })
 	case "/v1/workspace/list", "/v1/session/list", "/v1/agent/list":
-		request = &ListRequest{}
+		action := strings.ReplaceAll(strings.TrimPrefix(route, "/v1/"), "/", ".")
+		postJSON(w, r, func(q ListRequest) (any, error) { return s.Store.ListLifecycle(ctx, token, action, q) })
 	case "/v1/session/create":
-		request = &SessionCreateRequest{}
+		postJSON(w, r, func(q SessionCreateRequest) (any, error) { return s.Store.CreateSession(ctx, token, q) })
 	case "/v1/session/inspect":
-		request = &Context{}
+		postJSON(w, r, func(q Context) (any, error) { return s.Store.InspectSession(ctx, token, q) })
 	case "/v1/session/close", "/v1/session/reopen", "/v1/session/appoint":
-		request = &SessionChangeRequest{}
+		postJSON(w, r, func(q SessionChangeRequest) (any, error) {
+			return s.Store.ChangeSession(ctx, token, path.Base(route), q)
+		})
 	case "/v1/workspace/orders/show":
-		request = &ordersRead{}
+		postJSON(w, r, func(q ordersRead) (any, error) { return s.Store.ReadOrders(ctx, token, Context(q)) })
 	case "/v1/workspace/orders/set", "/v1/workspace/orders/clear":
-		request = &OrdersRequest{}
+		postJSON(w, r, func(q OrdersRequest) (any, error) {
+			q.Clear = route == "/v1/workspace/orders/clear"
+			return s.Store.ChangeOrders(ctx, token, q)
+		})
 	case "/v1/agent/register":
-		request = &AgentRegisterRequest{}
+		postJSON(w, r, func(q AgentRegisterRequest) (any, error) { return s.Store.RegisterAgent(ctx, token, q) })
 	case "/v1/agent/attach", "/v1/agent/rebind":
-		request = &AgentBindingRequest{}
+		postJSON(w, r, func(q AgentBindingRequest) (any, error) { return s.Store.BindAgent(ctx, token, path.Base(route), q) })
 	case "/v1/agent/observe":
-		request = &AgentObserveRequest{}
+		postJSON(w, r, func(q AgentObserveRequest) (any, error) { return s.Store.ObserveAgent(ctx, token, q) })
 	default:
 		return false
 	}
 
-	if r.Method != http.MethodPost {
-		writeError(w, failure("invalid_input", "POST JSON required"))
-		return true
-	}
+	return true
+}
 
-	if err := requestJSON(w, r, request); err != nil {
-		writeError(w, err)
-		return true
-	}
-
+// postJSON decodes the POST body into a T and writes what call returns.
+func postJSON[T any](w http.ResponseWriter, r *http.Request, call func(T) (any, error)) {
+	var request T
 	var data any
-	var err error
-	switch request := request.(type) {
-	case *WorkspaceCreateRequest:
-		data, err = s.Store.CreateWorkspace(r.Context(), token, *request)
-	case *SessionCreateRequest:
-		data, err = s.Store.CreateSession(r.Context(), token, *request)
-	case *Context:
-		data, err = s.Store.InspectSession(r.Context(), token, *request)
-	case *ordersRead:
-		data, err = s.Store.ReadOrders(r.Context(), token, Context(*request))
-	case *OrdersRequest:
-		request.Clear = r.URL.Path == "/v1/workspace/orders/clear"
-		data, err = s.Store.ChangeOrders(r.Context(), token, *request)
-	case *ListRequest:
-		action := "workspace.list"
-		if r.URL.Path == "/v1/session/list" {
-			action = "session.list"
-		}
+	var err error = failure("invalid_input", "POST JSON required")
+	if r.Method == http.MethodPost {
+		err = requestJSON(w, r, &request)
+	}
 
-		if r.URL.Path == "/v1/agent/list" {
-			action = "agent.list"
-		}
-
-		data, err = s.Store.ListLifecycle(r.Context(), token, action, *request)
-	case *SessionChangeRequest:
-		action := "close"
-		if r.URL.Path == "/v1/session/reopen" {
-			action = "reopen"
-		}
-
-		if r.URL.Path == "/v1/session/appoint" {
-			action = "appoint"
-		}
-
-		data, err = s.Store.ChangeSession(r.Context(), token, action, *request)
-	case *AgentRegisterRequest:
-		data, err = s.Store.RegisterAgent(r.Context(), token, *request)
-	case *AgentBindingRequest:
-		action := "attach"
-		if r.URL.Path == "/v1/agent/rebind" {
-			action = "rebind"
-		}
-
-		data, err = s.Store.BindAgent(r.Context(), token, action, *request)
-	case *AgentObserveRequest:
-		data, err = s.Store.ObserveAgent(r.Context(), token, *request)
+	if err == nil {
+		data, err = call(request)
 	}
 
 	if err != nil {
@@ -343,6 +308,4 @@ func (s *Service) lifecycleHTTP(w http.ResponseWriter, r *http.Request, token st
 	} else {
 		writeJSON(w, http.StatusOK, map[string]any{"data": data})
 	}
-
-	return true
 }
