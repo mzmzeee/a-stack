@@ -200,7 +200,7 @@ func migrateShareHooks(agents map[string]shareAgent, source, dest stack.Context)
 			return e
 		}
 
-		if !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		if !info.Mode().IsRegular() {
 			return invalid("unsafe hook settings file")
 		}
 
@@ -219,7 +219,7 @@ func migrateShareHooks(agents map[string]shareAgent, source, dest stack.Context)
 			}
 		}
 
-		data, e := os.ReadFile(file)
+		data, e := readHookSettings(file)
 		if e != nil {
 			return e
 		}
