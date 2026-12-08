@@ -626,7 +626,7 @@ func (h *hookInstall) run(ctx context.Context) error {
 
 		harnessCommand := command
 		if command != "" {
-			harnessCommand += " --harness " + harness
+			harnessCommand = harnessHookCommand(command, harness, runtime.GOOS)
 		}
 
 		changed, err := mergeHooks(file, harness, id.worktree, match, harnessCommand)
@@ -828,6 +828,19 @@ func (h *hookInstall) command(ctx context.Context) (string, error) {
 	parts = append(parts, "--worktree", quotePath(id.worktree))
 
 	return strings.Join(parts, " "), nil
+}
+
+// harnessHookCommand tags command with its harness. Codex on Windows runs
+// hook commands in PowerShell, which needs the call operator & to run a
+// quoted program path.
+// shortcut: PowerShell escapes a single quote unlike sh does, so a
+// path with a single quote breaks there; quote per shell if anyone needs it.
+func harnessHookCommand(command, harness, goos string) string {
+	if harness == "codex" && goos == "windows" && !strings.HasPrefix(command, "& ") {
+		command = "& " + command
+	}
+
+	return command + " --harness " + harness
 }
 
 // lockHookSettings serializes the read, merge and write of hook settings on

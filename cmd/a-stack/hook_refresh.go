@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -15,7 +16,7 @@ const hookMigrationNotice = "Hook commands were upgraded. Each Agent must enroll
 var legacyHookPattern = func() *regexp.Regexp {
 	q := `'(?:[^']|'\\'')*'`
 	id := `[A-Za-z0-9_-]{43}`
-	return regexp.MustCompile(`^(` + q + `) hook(?: --state-dir ` + q + `)? --credential-file (` + q + `) --workspace ` + id + ` --session ` + id + ` --agent (` + id + `)(?: --runtime-id ` + q + `)?(?: --no-stop-guard)?(?: --no-mail-nudge)? --worktree (` + q + `)$`)
+	return regexp.MustCompile(`^(?:& )?(` + q + `) hook(?: --state-dir ` + q + `)? --credential-file (` + q + `) --workspace ` + id + ` --session ` + id + ` --agent (` + id + `)(?: --runtime-id ` + q + `)?(?: --no-stop-guard)?(?: --no-mail-nudge)? --worktree (` + q + `)$`)
 }()
 
 func legacyHookCommand(command string) bool {
@@ -104,7 +105,7 @@ func refreshHookCommands(file, harness string) (bool, error) {
 					return false, err
 				}
 
-				hook["command"], _ = json.Marshal(command + " --harness " + harness)
+				hook["command"], _ = json.Marshal(harnessHookCommand(command, harness, runtime.GOOS))
 				groupChanged = true
 			}
 

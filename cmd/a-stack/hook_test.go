@@ -1194,3 +1194,34 @@ func testUserCacheDir(t *testing.T) string {
 
 	return dir
 }
+
+// PowerShell, which runs Codex hooks on Windows, needs the call operator to
+// run a quoted program; a-stack still reads the command as its own.
+func TestHookCodexCommandOnWindowsUsesCallOperator(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	worktree := "C:/work/project"
+	agent := strings.Repeat("A", 43)
+	command := quotePath(exe) + " hook --credential-file 'C:/creds/w.json' --workspace " + agent + " --session " + agent + " --agent " + agent + " --worktree '" + worktree + "'"
+
+	got := harnessHookCommand(command, "codex", "windows")
+	if got != "& "+command+" --harness codex" || harnessHookCommand(command, "claude", "windows") != command+" --harness claude" || harnessHookCommand(command, "codex", "linux") != command+" --harness codex" {
+		t.Fatalf("hook command: %q", got)
+	}
+
+	if harnessHookCommand("& "+command, "codex", "windows") != got {
+		t.Fatal("the call operator was added twice")
+	}
+
+	id, ok := installedHookIdentity(got, "codex")
+	if !ok || id.agent != agent || id.credential != filepath.FromSlash("C:/creds/w.json") {
+		t.Fatalf("installed identity: %+v %v", id, ok)
+	}
+
+	if !isOurs(got, filepath.FromSlash(worktree), hookIdentity{agent: agent}) {
+		t.Fatal("the Windows Codex command is not recognized as ours")
+	}
+}
