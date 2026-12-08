@@ -183,8 +183,8 @@ func writePrivate(path string, v any, replace bool) error {
 	}
 
 	closeErr := f.Close()
-	if err != nil || closeErr != nil {
-		return storageError()
+	if err = errors.Join(err, closeErr); err != nil {
+		return storageError(err)
 	}
 
 	if replace {

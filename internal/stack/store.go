@@ -119,8 +119,8 @@ func openStore(ctx context.Context, path string) (*Store, error) {
 	}
 
 	var version, app int
-	if db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version) != nil || db.QueryRowContext(ctx, "PRAGMA application_id").Scan(&app) != nil {
-		return nil, storageError()
+	if err = errors.Join(db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version), db.QueryRowContext(ctx, "PRAGMA application_id").Scan(&app)); err != nil {
+		return nil, storageError(err)
 	}
 
 	backup := ""
@@ -154,7 +154,7 @@ func openStore(ctx context.Context, path string) (*Store, error) {
 	}
 
 	if err = db.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key='database_id'").Scan(&s.id); err != nil || !validToken(s.id) {
-		return nil, storageError()
+		return nil, storageError(err)
 	}
 
 	ok = true
@@ -228,8 +228,8 @@ func authenticate(ctx context.Context, q interface {
 
 func (s *Store) ensureOperator(ctx context.Context, dir string) error {
 	var count int
-	if s.db.QueryRowContext(ctx, "SELECT count(*) FROM capabilities WHERE kind='operator'").Scan(&count) != nil {
-		return storageError()
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM capabilities WHERE kind='operator'").Scan(&count); err != nil {
+		return storageError(err)
 	}
 
 	path := filepath.Join(dir, "operator.json")

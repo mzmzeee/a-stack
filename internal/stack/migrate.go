@@ -327,8 +327,8 @@ func (s *Store) migrate(ctx context.Context, migration string) error {
 	defer tx.Rollback()
 
 	var version, app int
-	if tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version) != nil || tx.QueryRowContext(ctx, "PRAGMA application_id").Scan(&app) != nil {
-		return storageError()
+	if err = errors.Join(tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version), tx.QueryRowContext(ctx, "PRAGMA application_id").Scan(&app)); err != nil {
+		return storageError(err)
 	}
 
 	if version == schemaVersion && app == applicationID {
@@ -345,8 +345,8 @@ func (s *Store) migrate(ctx context.Context, migration string) error {
 
 	if version == 0 {
 		var count int
-		if tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'").Scan(&count) != nil {
-			return storageError()
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'").Scan(&count); err != nil {
+			return storageError(err)
 		}
 
 		if count != 0 {

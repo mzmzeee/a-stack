@@ -107,8 +107,8 @@ func syncDir(path string) error {
 	}
 	defer f.Close()
 
-	if f.Sync() != nil {
-		return storageError()
+	if err = f.Sync(); err != nil {
+		return storageError(err)
 	}
 
 	return nil
