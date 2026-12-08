@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"path/filepath"
 	"reflect"
@@ -397,6 +398,76 @@ func TestMCPMailCheckCursorFile(t *testing.T) {
 	var second stack.MailCheckPage
 	if json.Unmarshal(worker.tool("mail_check", map[string]any{}, ""), &second) != nil || len(second.Tasks) != 0 {
 		t.Fatalf("cursor file did not advance: %+v", second)
+	}
+}
+
+type closedPipe struct{}
+
+func (closedPipe) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// A mail_check reply that never reaches the client leaves the cursor file
+// where it was, so the next check with the same file shows that mail again.
+// With a cursor file the server refuses client cursors, and both mail_reply
+// and mail_ack refuse an empty message ID as the CLI does.
+func TestMCPMailCheckCursorFileSavesOnlyAfterReply(t *testing.T) {
+	f := newTeam(t)
+	f.taskChange(f.orchFile, "mcp-pipe-assign", 2, "assign", "--agent", f.orch)
+	f.receipt(f.orchFile, f.scoped("mail", "send", "--task", f.task, "--body", "theirs", "--operation-id", "mcp-pipe-other")...)
+
+	client, err := stack.NewClient(f.state, f.workerFile, stack.AgentCapability)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ref := stack.Context{WorkspaceID: f.workspace, SessionID: f.session}
+	file := filepath.Join(t.TempDir(), "cursor.json")
+	call := func(out io.Writer, name string, arguments map[string]any) error {
+		line, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": arguments, "_meta": mcpModernMeta()}})
+		return serveMCP(context.Background(), client, ref, file, bytes.NewReader(append(line, '\n')), out)
+	}
+	result := func(name string, arguments map[string]any) (json.RawMessage, bool) {
+		t.Helper()
+
+		var out bytes.Buffer
+		if err := call(&out, name, arguments); err != nil {
+			t.Fatal(err)
+		}
+
+		var reply struct {
+			Result struct {
+				Structured json.RawMessage `json:"structuredContent"`
+				IsError    bool            `json:"isError"`
+			} `json:"result"`
+		}
+		if json.Unmarshal(out.Bytes(), &reply) != nil {
+			t.Fatalf("reply: %s", out.String())
+		}
+
+		return reply.Result.Structured, reply.Result.IsError
+	}
+
+	if err := call(closedPipe{}, "mail_check", map[string]any{}); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("closed pipe: %v", err)
+	}
+
+	var page struct{ Data mailCheckOutput }
+	if data, isError := result("mail_check", map[string]any{}); isError || json.Unmarshal(data, &page) != nil || len(page.Data.Tasks) != 1 || len(page.Data.Tasks[0].Messages) != 1 || page.Data.Tasks[0].Messages[0].Body != "theirs" {
+		t.Fatalf("mail lost with the failed reply: %+v", page)
+	}
+
+	if data, _ := result("mail_check", map[string]any{}); json.Unmarshal(data, &page) != nil || len(page.Data.Tasks) != 0 {
+		t.Fatalf("the delivered check did not save the cursor: %s", data)
+	}
+
+	if data, _ := result("mail_check", map[string]any{"cursors": map[string]string{f.task: ""}}); !strings.Contains(string(data), "invalid_input") {
+		t.Fatalf("cursors with a cursor file: %s", data)
+	}
+
+	for tool, arguments := range map[string]map[string]any{"mail_reply": {"body": "x"}, "mail_ack": {}} {
+		arguments["message_id"], arguments["operation_id"] = "", "mcp-empty-"+tool
+		if data, _ := result(tool, arguments); !strings.Contains(string(data), "explicit message_id required") {
+			t.Fatalf("%s with an empty message ID: %s", tool, data)
+		}
 	}
 }
 

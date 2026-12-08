@@ -100,6 +100,30 @@ func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, curs
 
 		var rpcErr *mcpRPCError
 		var result map[string]any
+		modern, sent := false, false
+		send := func() error {
+			if modern && result != nil {
+				result["resultType"] = "complete"
+				result["_meta"] = map[string]any{mcpMetaPrefix + "serverInfo": mcpServerInfo()}
+			}
+
+			id := req.ID
+			if len(id) == 0 {
+				id = json.RawMessage("null")
+			}
+
+			response := map[string]any{"jsonrpc": "2.0", "id": id}
+			if rpcErr != nil {
+				response["error"] = rpcErr
+			} else {
+				response["result"] = result
+			}
+
+			sent = true
+
+			return encoder.Encode(response)
+		}
+
 		if !utf8.Valid(line) || !json.Valid(line) {
 			rpcErr = &mcpRPCError{Code: -32700, Message: "Parse error"}
 		} else if json.Unmarshal(line, &req) != nil || req.JSONRPC != "2.0" || req.Method == "" || len(req.ID) != 0 && !mcpID(req.ID) {
@@ -124,7 +148,7 @@ func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, curs
 			_ = json.Unmarshal(meta[mcpMetaPrefix+"protocolVersion"], &requested)
 
 			_, versionGiven := meta[mcpMetaPrefix+"protocolVersion"]
-			modern := versionGiven || req.Method == "server/discover"
+			modern = versionGiven || req.Method == "server/discover"
 			switch {
 			case !valid:
 				rpcErr = &mcpRPCError{Code: -32602, Message: "Params must be an object"}
@@ -199,7 +223,34 @@ func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, curs
 						}
 					}
 
-					data, err := mcpCall(ctx, client, ref, *tool, params["arguments"], cursorFile)
+					toolResult := func(data []byte, isError bool) map[string]any {
+						result := map[string]any{"content": []map[string]string{{"type": "text", "text": string(data)}}, "isError": isError}
+						if modern || legacy == "2025-11-25" || legacy == "2025-06-18" {
+							result["structuredContent"] = json.RawMessage(data)
+						}
+
+						return result
+					}
+
+					// A cursor-file mail_check saves its cursor only after
+					// this reply is written, so a lost reply replays its mail.
+					var sendErr error
+					deliver := func(data []byte) error {
+						result = toolResult(data, false)
+						sendErr = send()
+
+						return sendErr
+					}
+
+					data, err := mcpCall(ctx, client, ref, *tool, params["arguments"], cursorFile, deliver)
+					if sent {
+						if sendErr != nil {
+							return sendErr
+						}
+
+						continue // a cursor save that fails after the reply only replays mail
+					}
+
 					if err != nil {
 						var e *stack.Error
 						if !errors.As(err, &e) {
@@ -209,34 +260,15 @@ func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, curs
 						data, _ = json.Marshal(map[string]any{"error": e})
 					}
 
-					result = map[string]any{"content": []map[string]string{{"type": "text", "text": string(data)}}, "isError": err != nil}
-					if modern || legacy == "2025-11-25" || legacy == "2025-06-18" {
-						result["structuredContent"] = json.RawMessage(data)
-					}
+					result = toolResult(data, err != nil)
 				default:
 					rpcErr = &mcpRPCError{Code: -32601, Message: "Method not found"}
 				}
 			}
 
-			if modern && result != nil {
-				result["resultType"] = "complete"
-				result["_meta"] = map[string]any{mcpMetaPrefix + "serverInfo": mcpServerInfo()}
-			}
 		}
 
-		id := req.ID
-		if len(id) == 0 {
-			id = json.RawMessage("null")
-		}
-
-		response := map[string]any{"jsonrpc": "2.0", "id": id}
-		if rpcErr != nil {
-			response["error"] = rpcErr
-		} else {
-			response["result"] = result
-		}
-
-		if err := encoder.Encode(response); err != nil {
+		if err := send(); err != nil {
 			return err
 		}
 	}

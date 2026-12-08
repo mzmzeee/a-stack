@@ -155,14 +155,28 @@ func mcpArguments(tool mcpTool, raw json.RawMessage) (map[string]json.RawMessage
 	return args, nil
 }
 
-func mcpCall(ctx context.Context, client *stack.Client, ref stack.Context, tool mcpTool, raw json.RawMessage, cursorFile string) ([]byte, error) {
+// mcpCall runs one tool. With a cursor file, mail_check hands its result to
+// deliver, saves the cursor file only after deliver succeeds, and returns
+// nil data.
+func mcpCall(ctx context.Context, client *stack.Client, ref stack.Context, tool mcpTool, raw json.RawMessage, cursorFile string, deliver func([]byte) error) ([]byte, error) {
 	args, err := mcpArguments(tool, raw)
 	if err != nil {
 		return nil, err
 	}
 
 	if tool.Name == "mail_check" && cursorFile != "" {
-		return mcpMailCheck(ctx, client, ref, args, cursorFile)
+		if _, ok := args["cursors"]; ok {
+			return nil, invalid("cursors cannot be given: this server keeps the read position in its --cursor-file")
+		}
+
+		return mcpMailCheck(ctx, client, ref, args, cursorFile, deliver)
+	}
+
+	if tool.Name == "mail_reply" || tool.Name == "mail_ack" {
+		var message string
+		if _ = json.Unmarshal(args["message_id"], &message); message == "" {
+			return nil, invalid("explicit message_id required")
+		}
 	}
 
 	if tool.Name == "task_handoff" {
@@ -223,21 +237,11 @@ func mcpCall(ctx context.Context, client *stack.Client, ref stack.Context, tool 
 	return client.Do(ctx, "POST", "/v1/"+strings.ReplaceAll(tool.Name, "_", "/"), args)
 }
 
-func mcpMailCheck(ctx context.Context, client *stack.Client, ref stack.Context, args map[string]json.RawMessage, path string) ([]byte, error) {
+func mcpMailCheck(ctx context.Context, client *stack.Client, ref stack.Context, args map[string]json.RawMessage, path string, deliver func([]byte) error) ([]byte, error) {
 	request := stack.MailCheckRequest{Context: ref}
 	_ = json.Unmarshal(args["after_task"], &request.AfterTask)
 	_ = json.Unmarshal(args["task_limit"], &request.TaskLimit)
 	_ = json.Unmarshal(args["limit"], &request.Limit)
 
-	var data []byte
-	deliver := func(out []byte) error {
-		data = out
-		return nil
-	}
-
-	if _, err := mailCheck(ctx, client, request, path, true, deliver); err != nil {
-		return nil, err
-	}
-
-	return data, nil
+	return mailCheck(ctx, client, request, path, true, deliver)
 }
