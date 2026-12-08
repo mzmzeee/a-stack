@@ -28,19 +28,24 @@ var mcpTools = []mcpTool{
 	{Name: "task_assign", Description: "Assign an Agent ID or name to a Task (Orchestrator only).", fields: "task_id! operation_id! expected_revision! agent_id!"},
 	{Name: "task_dependencies", Description: "Read a page of this Task's prerequisites and their progress.", fields: "task_id! after limit read_revision"},
 	{Name: "dependency_add", Description: "Make dependent_id wait for prerequisite_id (Orchestrator only). expected_graph_revision is the Session graph_revision, not a Task revision.", fields: "operation_id! expected_graph_revision! prerequisite_id! dependent_id!"},
-	{Name: "mail_check", Description: "Check your assigned Tasks. Keep tasks[].cursor in cursors and follow next_task with after_task while more is true. No server-side read position.", fields: "cursors after_task task_limit limit"},
+	{Name: "mail_check", Description: "Check your assigned Tasks. Keep tasks[].cursor in cursors and follow next_task with after_task while more is true. When the server runs with --cursor-file, it keeps your position; omit cursors.", fields: "cursors after_task task_limit limit"},
 	{Name: "mail_read", Description: "Read a page of Task mail as an assignee. Save cursor and follow it while more is true.", fields: "task_id! cursor limit"},
 	{Name: "mail_send", Description: "Send Task mail to all current assignees. Mentions take assignee names, also parsed from @name in body. No Task revision is needed.", fields: "task_id! operation_id! body! mentions"},
 	{Name: "task_attention_set", Description: "Ask the Operator one explicit Needs you question as an assignee. This does not change progress.", fields: "task_id! operation_id! expected_revision! question!"},
 	{Name: "task_attention_resolve", Description: "Resolve the open Needs you question with a note as an assignee.", fields: "task_id! operation_id! expected_revision! note!"},
 	{Name: "task_handoff", Description: "Read the Task, report, standing orders, unfinished prerequisites, assignees and latest mail. Does not change anything.", fields: "task_id! limit"},
+	{Name: "task_reopen", Description: "Reopen a finished or cancelled Task as an assignee with the last revision and a reason.", fields: "task_id! operation_id! expected_revision! reason!"},
+	{Name: "mail_reply", Description: "Reply to a Task message as an assignee. All assignees see it; the original sender is mentioned if still assigned. mentions take assignee names.", fields: "message_id! operation_id! body! mentions"},
+	{Name: "mail_ack", Description: "Acknowledge a message that asked you for an acknowledgement.", fields: "message_id! operation_id!"},
+	{Name: "task_claim", Description: "Claim files or folders relative to the Workspace root as an assignee. paths is an array of relative paths.", fields: "task_id! operation_id! expected_revision! paths!"},
+	{Name: "task_unclaim", Description: "Release claimed files or folders as an assignee. paths is an array of relative paths.", fields: "task_id! operation_id! expected_revision! paths!"},
 }
 
 func mcpFieldType(tool, field string) string {
 	switch field {
 	case "expected_revision", "expected_graph_revision", "read_revision", "limit", "task_limit":
 		return "integer"
-	case "assign", "prerequisite_ids", "agent_ids", "mentions":
+	case "assign", "prerequisite_ids", "agent_ids", "mentions", "paths":
 		return "array"
 	case "after":
 		if tool == "task_create" {
@@ -150,10 +155,14 @@ func mcpArguments(tool mcpTool, raw json.RawMessage) (map[string]json.RawMessage
 	return args, nil
 }
 
-func mcpCall(ctx context.Context, client *stack.Client, ref stack.Context, tool mcpTool, raw json.RawMessage) ([]byte, error) {
+func mcpCall(ctx context.Context, client *stack.Client, ref stack.Context, tool mcpTool, raw json.RawMessage, cursorFile string) ([]byte, error) {
 	args, err := mcpArguments(tool, raw)
 	if err != nil {
 		return nil, err
+	}
+
+	if tool.Name == "mail_check" && cursorFile != "" {
+		return mcpMailCheck(ctx, client, ref, args, cursorFile)
 	}
 
 	if tool.Name == "task_handoff" {
@@ -212,4 +221,23 @@ func mcpCall(ctx context.Context, client *stack.Client, ref stack.Context, tool 
 	args["session_id"], _ = json.Marshal(ref.SessionID)
 
 	return client.Do(ctx, "POST", "/v1/"+strings.ReplaceAll(tool.Name, "_", "/"), args)
+}
+
+func mcpMailCheck(ctx context.Context, client *stack.Client, ref stack.Context, args map[string]json.RawMessage, path string) ([]byte, error) {
+	request := stack.MailCheckRequest{Context: ref}
+	_ = json.Unmarshal(args["after_task"], &request.AfterTask)
+	_ = json.Unmarshal(args["task_limit"], &request.TaskLimit)
+	_ = json.Unmarshal(args["limit"], &request.Limit)
+
+	var data []byte
+	deliver := func(out []byte) error {
+		data = out
+		return nil
+	}
+
+	if _, err := mailCheck(ctx, client, request, path, true, deliver); err != nil {
+		return nil, err
+	}
+
+	return data, nil
 }

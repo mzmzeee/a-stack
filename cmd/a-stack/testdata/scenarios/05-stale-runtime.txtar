@@ -1,3 +1,4 @@
+install-hooks codex
 as WORKER hook enroll --codex --native-session enrolled
 event codex SessionStart $PROJECT enrolled
 stdin $WORK/event.json

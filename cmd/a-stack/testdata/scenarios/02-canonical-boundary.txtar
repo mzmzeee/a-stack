@@ -1,3 +1,4 @@
+install-hooks pi
 as WORKER hook enroll --pi --native-session enrolled
 event pi SessionStart $PROJECT enrolled
 stdin $WORK/event.json

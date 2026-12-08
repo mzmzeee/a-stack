@@ -378,7 +378,7 @@ func execute(args []string, stdout, stderr io.Writer) error {
 	}
 
 	if cmd == "mcp" {
-		return mcpCommand(ctx, state, credential, kind, lifecycle, os.Stdin, stdout, remote)
+		return mcpCommand(ctx, state, credential, kind, lifecycle, os.Stdin, stdout, mail.cursorFile, remote)
 	}
 
 	if isWatchCommand(cmd) {

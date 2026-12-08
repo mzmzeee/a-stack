@@ -249,7 +249,7 @@ func TestWorkspaceCanonicalDuplicateAndHistoryFailureAreAtomic(t *testing.T) {
 	project := privateTestDir(t)
 	alias := filepath.Join(privateTestDir(t), "project-alias")
 	if err := os.Symlink(project, alias); err != nil {
-		t.Fatal(err)
+		t.Skip("symlinks unavailable:", err)
 	}
 
 	r := WorkspaceCreateRequest{OperationID: "atomic-workspace-create", Path: alias}

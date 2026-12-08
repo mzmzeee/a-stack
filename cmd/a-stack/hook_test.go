@@ -182,17 +182,18 @@ func TestHookInstallMergesAndUninstallRemovesOnlyItsOwn(t *testing.T) {
 	}
 
 	// A linked settings file stays a link; a broken one is not overwritten.
+	// Windows without Developer Mode cannot create symlinks, so skip that part.
 	real := filepath.Join(home, "dotfiles.json")
-	if os.Rename(claude, real) != nil || os.Symlink(real, claude) != nil {
-		t.Fatal("link fixture")
-	}
+	if os.Rename(claude, real) == nil && os.Symlink(real, claude) == nil {
+		if _, errout, code = f.run("", append(install, "--claude")...); code != 0 {
+			t.Fatalf("install through a link: %s", errout)
+		}
 
-	if _, errout, code = f.run("", append(install, "--claude")...); code != 0 {
-		t.Fatalf("install through a link: %s", errout)
-	}
-
-	if target, err := os.Readlink(claude); err != nil || target != real || len(commands(readSettings(t, real), "Stop")) != 3 {
-		t.Fatal("the link was replaced")
+		if target, err := os.Readlink(claude); err != nil || target != real || len(commands(readSettings(t, real), "Stop")) != 3 {
+			t.Fatal("the link was replaced")
+		}
+	} else {
+		_ = os.Rename(real, claude)
 	}
 
 	if os.WriteFile(codex, []byte("{not json"), 0o600) != nil {
@@ -216,6 +217,80 @@ func TestHookInstallMergesAndUninstallRemovesOnlyItsOwn(t *testing.T) {
 		if _, errout, code := f.run("", bad...); code == 0 || !json.Valid([]byte(errout)) {
 			t.Fatalf("%v: %d %s", bad, code, errout)
 		}
+	}
+}
+
+// TestHookInstallKeepsTwoAgentsHooksInOneFolder covers two Agents sharing a
+// folder: each install keeps the other Agent's hooks, reinstalling replaces
+// only its own, and uninstall removes both.
+func TestHookInstallKeepsTwoAgentsHooksInOneFolder(t *testing.T) {
+	f := newTeam(t)
+	home := hookHome(t)
+	t.Chdir(f.project)
+	claude := filepath.Join(home, ".claude", "settings.json")
+
+	peerFile := filepath.Join(filepath.Dir(f.workerFile), "peer.json")
+	peer := f.receipt(f.orchFile, f.scoped("agent", "register", "--name", "03-peer", "--new-credential-file", peerFile, "--operation-id", "hook-two-agents-peer")...).ResourceID
+
+	install := func(credential string) {
+		t.Helper()
+
+		if _, errout, code := f.run("", "hook", "install", "--claude", "--credential-file", credential); code != 0 {
+			t.Fatalf("install %s: %s", filepath.Base(credential), errout)
+		}
+	}
+
+	hasAgent := func(stops []string, agent string) bool {
+		for _, command := range stops {
+			if strings.Contains(command, " --agent "+agent+" ") {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	install(f.workerFile)
+	install(peerFile)
+
+	stops := commands(readSettings(t, claude), "Stop")
+	if len(stops) != 2 || !hasAgent(stops, f.worker) || !hasAgent(stops, peer) {
+		t.Fatalf("two Agents in one folder: %v", stops)
+	}
+
+	install(f.workerFile)
+
+	if stops = commands(readSettings(t, claude), "Stop"); len(stops) != 2 || !hasAgent(stops, f.worker) || !hasAgent(stops, peer) {
+		t.Fatalf("reinstall replaced the other Agent: %v", stops)
+	}
+
+	// Uninstall with one Agent's credential keeps the other Agent's hooks.
+	if _, errout, code := f.run("", "hook", "uninstall", "--claude", "--credential-file", f.workerFile); code != 0 {
+		t.Fatalf("uninstall one Agent: %s", errout)
+	}
+
+	if stops = commands(readSettings(t, claude), "Stop"); len(stops) != 1 || !hasAgent(stops, peer) {
+		t.Fatalf("one Agent's uninstall removed the other: %v", stops)
+	}
+
+	if _, errout, code := f.run("", "hook", "uninstall", "--claude", "--credential-file", peerFile); code != 0 {
+		t.Fatalf("uninstall the other Agent: %s", errout)
+	}
+
+	if s := readSettings(t, claude); len(s.Hooks) != 0 {
+		t.Fatalf("per-Agent uninstall left hooks: %+v", s.Hooks)
+	}
+
+	// Without a credential, uninstall stays folder-wide.
+	install(f.workerFile)
+	install(peerFile)
+
+	if out := runSkill(t, "hook", "uninstall", "--claude"); !strings.Contains(out, "Removed the a-stack hooks for "+f.project) {
+		t.Fatalf("folder-wide uninstall: %q", out)
+	}
+
+	if s := readSettings(t, claude); len(s.Hooks) != 0 {
+		t.Fatalf("folder-wide uninstall left hooks: %+v", s.Hooks)
 	}
 }
 
@@ -991,7 +1066,7 @@ func TestHookMailNudgeNamesTheTaskOnceAndKeepsTheAgentsCursor(t *testing.T) {
 
 	later(file)
 
-	want := `{"hookSpecificOutput":{"additionalContext":"a-stack: New Task mail on \"Build the parser\"; load the a-stack skill, then run mail check.","hookEventName":"PostToolUse"}}` + "\n"
+	want := `{"hookSpecificOutput":{"additionalContext":"a-stack: New Task mail on \"Build the parser\"; run your own mail check (load the a-stack skill first if you have not in this session).","hookEventName":"PostToolUse"}}` + "\n"
 	if out := hookEvent(t, id, "PostToolUse", ""); out != want {
 		t.Fatalf("nudge\n got %q\nwant %q", out, want)
 	}

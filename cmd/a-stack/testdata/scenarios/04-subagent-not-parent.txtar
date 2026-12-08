@@ -1,3 +1,4 @@
+install-hooks claude
 as WORKER hook enroll --claude --native-session enrolled-parent
 event claude SessionStart $PROJECT enrolled-parent
 stdin $WORK/event.json

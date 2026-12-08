@@ -96,7 +96,7 @@ me mail check --cursor-file /your/private/folder/mail.json
 - The receipt of a send has the message ID in `resource_id` and its sequence number in `revision`.
 - `mail read` returns `data.messages[]` (`id`, `sequence`, `sender_kind` for Operator mail, `sender_id`, `sender_name`, `received_at`, `body`, `mention_ids`), `data.cursor` and `data.more`. Give the cursor back with `--cursor "$cursor"` to read only newer messages.
 - `mail check` reads all your Tasks at once: `data.tasks[]`, each with `task_id`, `messages`, `cursor` and `more`, and `data.more`.
-- `sender_name` is the sender's Agent name. Mail reads include your own messages; find your own ID in `me agent list`.
+- `sender_name` is the sender's Agent name. `mail read` includes your own messages; a `mail check` with a cursor file leaves them out, advances past them and shows `own_skipped` on a Task page that skipped some.
 - Mail with `sender_kind: "operator"`, `sender_name: "Operator"` and an empty `sender_id` is the Operator's answer to the Task's Needs you question. It mentions every assignee. The question is already resolved; do not resolve it again.
 
 Ask for an explicit acknowledgement when a handoff needs confirmation: add `--ack-required` to send or reply, optionally `--ack-from NAME` (repeatable; otherwise all mentions) and `--ack-due 30m`. Check your own `pending_acks` in `mail check`, even when `tasks` is empty; read the message, then use `mail ack --message ID --operation-id YOUR_ID` if you accept it. If you cannot accept it, explain in Task mail instead. Acknowledgements are informational, not proof of completed work or a condition for finishing a Task. Unassignment withdraws an obligation permanently. A handoff includes pending acknowledgements; when `more_acks` is true, inspect each message’s `acks` through paged `mail read`.
@@ -122,7 +122,7 @@ Always give `mail check` a cursor file in your private folder. The check saves i
 | --- | --- | --- |
 | `mail_wait_timeout` | 5 | `mail wait` reached its deadline without matching mail. Restart it while workers remain active. |
 | `invalid_input` | 2 | A flag, ID or text is wrong. The message names it, and may suggest a close command or flag. Fix the command; use a new operation ID. |
-| `conflict` | 1 | The revision changed (`current_revision`, `current_progress`), or a question is already open (`current_question`). Read again, rethink, retry with a new operation ID. |
+| `conflict` | 1 | With `current_revision`: the Task changed (also `current_progress`), or a question is already open (`current_question`). Check those fields, rethink, and retry with `current_revision` as `R` and a new operation ID; run `task show` only when you must see what changed. Without `current_revision`: the change is not allowed in the Task's current state, such as a progress update on a Finished Task. Read `message`; do not retry it unchanged. |
 | `operation_conflict` | 1 | This operation ID was already used for a different change. Use a new ID. |
 | `operation_expired` | 1 | This ID is older than 30 days. The change was not applied again, and its receipt is no longer available. Read the Task or retained history to establish the result before making any new change; blindly changing the ID could duplicate it. |
 | `forbidden` | 1 | You are not allowed, for example you are not an assignee of the Task or not the Orchestrator. |

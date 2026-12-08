@@ -318,8 +318,8 @@ func TestCapabilitiesAndPrivateFiles(t *testing.T) {
 	}
 
 	link := filepath.Join(dir, "linked.json")
-	if os.Symlink(filepath.Join(dir, "operator.json"), link) != nil {
-		t.Fatal("symlink")
+	if err := os.Symlink(filepath.Join(dir, "operator.json"), link); err != nil {
+		t.Skip("symlinks unavailable:", err)
 	}
 
 	_, err = ReadCredential(link)

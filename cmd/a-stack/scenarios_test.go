@@ -317,7 +317,7 @@ func TestRegressionScenarios(t *testing.T) {
 				}
 
 				s := ts.Value("service").(*stack.Service)
-				cred, err := stack.ReadCredential(ts.Getenv("WORKER"))
+				cred, err := stack.ReadCredential(ts.Getenv("ORCH"))
 				if err != nil {
 					ts.Fatalf("fixture credential unavailable")
 				}
@@ -326,6 +326,51 @@ func TestRegressionScenarios(t *testing.T) {
 					_, err := s.Store.SendMail(context.Background(), cred.Token, stack.MailSendRequest{Context: stack.Context{WorkspaceID: ts.Getenv("WS"), SessionID: ts.Getenv("SESSION")}, TaskID: ts.Getenv("TASK"), OperationID: fmt.Sprintf("scenario-mail-%03d", i), Body: fmt.Sprintf("message-%03d", i)})
 					if err != nil {
 						ts.Fatalf("seed message %d: %v", i, err)
+					}
+				}
+			},
+			// install-hooks writes the hook list for one harness directly, so
+			// the identity scenarios can enroll every harness on every system,
+			// including Pi and OpenCode, whose shims need /bin/sh.
+			"install-hooks": func(ts *testscript.TestScript, neg bool, args []string) {
+				if neg || len(args) != 1 {
+					ts.Fatalf("install-hooks claude|codex|pi|opencode")
+				}
+
+				harness := args[0]
+
+				var file string
+				switch harness {
+				case "claude":
+					file = filepath.Join(ts.Getenv("CLAUDE_CONFIG_DIR"), "settings.json")
+				case "codex":
+					file = filepath.Join(ts.Getenv("CODEX_HOME"), "hooks.json")
+				case "pi":
+					file = filepath.Join(ts.Getenv("PI_CODING_AGENT_DIR"), "a-stack-hooks.json")
+				case "opencode":
+					dir := ts.Getenv("OPENCODE_CONFIG_DIR")
+					if dir == "" {
+						dir = filepath.Join(ts.Getenv("XDG_CONFIG_HOME"), "opencode")
+					}
+
+					file = filepath.Join(dir, "a-stack-hooks.json")
+				default:
+					ts.Fatalf("unknown harness %q", harness)
+				}
+
+				worktree := ts.Getenv("PROJECT")
+				command := quotePath(ts.Getenv("BIN")) + " hook --state-dir " + quotePath(ts.Getenv("STATE")) +
+					" --credential-file " + quotePath(ts.Getenv("WORKER")) + " --workspace " + ts.Getenv("WS") +
+					" --session " + ts.Getenv("SESSION") + " --agent " + ts.Getenv("WORKER_ID") +
+					" --worktree " + quotePath(worktree) + " --harness " + harness
+
+				if _, err := mergeHooks(file, harness, worktree, ts.Getenv("WORKER_ID"), command); err != nil {
+					ts.Fatalf("install-hooks: %v", err)
+				}
+
+				if _, ok := shims[harness]; ok {
+					if _, _, err := writeShim(harness, file, false); err != nil {
+						ts.Fatalf("install-hooks shim: %v", err)
 					}
 				}
 			},

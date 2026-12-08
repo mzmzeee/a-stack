@@ -1,4 +1,5 @@
-as WORKER mail send --task $TASK --body scope-canary --operation-id scenario-send
+as ORCH task assign --task $TASK --agent $ORCH_ID --expected-revision 2 --operation-id scenario-assign-orch
+as ORCH mail send --task $TASK --body scope-canary --operation-id scenario-send
 ! exec $BIN --state-dir $STATE --as agent --credential-file $WORKER --workspace $WS --session $OTHER_SESSION mail read --task $TASK
 ! stdout scope-canary
 stderr 'context|Session|session'

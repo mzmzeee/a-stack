@@ -22,7 +22,7 @@ func TestBackupRejectsUnsafeDestinationsWithoutPublishingFiles(t *testing.T) {
 	// Resolve an ancestor symlink, not merely a symlink as the direct parent.
 	alias := filepath.Join(private, "state-alias")
 	if err := os.Symlink(state, alias); err != nil {
-		t.Fatal(err)
+		t.Skip("symlinks unavailable:", err)
 	}
 
 	public := filepath.Join(private, "public")

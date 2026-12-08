@@ -108,13 +108,13 @@ By default the command writes the user settings of Claude Code and Codex. With `
 | Pi | `~/.pi/agent/a-stack-hooks.json` and `~/.pi/agent/extensions/a-stack.ts` (or in `$PI_CODING_AGENT_DIR`) | none |
 | OpenCode | `~/.config/opencode/a-stack-hooks.json` and `~/.config/opencode/plugins/a-stack.js` (or in `$XDG_CONFIG_HOME/opencode`, or in `$OPENCODE_CONFIG_DIR`) | none |
 
-`--claude`, `--codex`, `--pi` or `--opencode` writes only those you name; `--pi` or `--opencode` alone leaves Claude Code and Codex out. With `--project` the files are in the current folder. For Claude Code that is `settings.local.json`, which is not meant to be committed, because the hooks name a private credential path. Several Agents can have hooks in the same user settings, one set per folder.
+`--claude`, `--codex`, `--pi` or `--opencode` writes only those you name; `--pi` or `--opencode` alone leaves Claude Code and Codex out. With `--project` the files are in the current folder. For Claude Code that is `settings.local.json`, which is not meant to be committed, because the hooks name a private credential path. Several Agents can have hooks in the same user settings and in the same folder, one set per folder and Agent: installing for a second Agent in a folder keeps the first Agent's hooks there. Installing again for the same Agent replaces only that Agent's hooks. On Windows, Claude Code runs hook commands in Git Bash, so Git for Windows must be installed; Pi and OpenCode hooks need `/bin/sh` and are refused there.
 
-The command keeps every other setting and hook in the file. It replaces only the a-stack hooks of the same folder, so you can run it again after a change. It rewrites the file with sorted keys and two-space indents. When the file is a link, it writes the file the link points to. It refuses a file that is not a JSON object.
+The command keeps every other setting and hook in the file. It replaces only the a-stack hooks of the same folder and Agent, so you can run it again after a change. It rewrites the file with sorted keys and two-space indents. When the file is a link, it writes the file the link points to. It refuses a file that is not a JSON object.
 
 Codex runs a new or changed hook only after you trust it: run `/hooks` in Codex and trust the a-stack hooks. Project hooks in `.codex/` also need a trusted project.
 
-To remove the hooks of the current folder, run `a-stack hook uninstall` (or with `--worktree DIR`), with the same `--project`, `--claude`, `--codex`, `--pi` or `--opencode` as for install. It removes only a-stack's hooks for that folder.
+To remove the hooks of the current folder, run `a-stack hook uninstall` (or with `--worktree DIR`), with the same `--project`, `--claude`, `--codex`, `--pi` or `--opencode` as for install. With `--credential-file` it removes only that Agent's a-stack hooks for the folder; without one it removes every Agent's a-stack hooks for that folder.
 
 ### Pi
 
@@ -194,7 +194,7 @@ This is how a `herdr bind --notices hook` Agent learns about mail without typed 
 When a tool-result check finds mail from another assignee, the agent gets this in its context:
 
 ```text
-a-stack: New Task mail on "Build the parser"; load the a-stack skill, then run mail check.
+a-stack: New Task mail on "Build the parser"; run your own mail check (load the a-stack skill first if you have not in this session).
 ```
 
 The note names only the Task titles: no sender and no mail text. The agent then reads the mail as usual, with its own `mail check --cursor-file`.
@@ -215,7 +215,7 @@ Hook peeks do not re-arm Herdr notices and do not create acknowledgements.
 One fixed note covers each new batch, with no Task titles, senders or message bodies:
 
 ```text
-a-stack: Urgent Task mail; load the a-stack skill, then run your own mail check before continuing.
+a-stack: Urgent Task mail; run your own mail check now (load the a-stack skill first if you have not in this session).
 ```
 
 The note is under 128 bytes. The existing 2-second deadline remains fail-open. A failed poll leaves the urgent marks unchanged. After share or unshare changes the database, Workspace or credential, the hook resets its urgent cursor and silently catches up to the current position, then resumes urgent-mail and overdue-ACK nudges. This reset does not move the Agent's own mail cursor. Urgency requires installed, enabled and enrolled mail hooks; `hook status` exposes `urgent_mail` for the checked native session. It cannot prove that the harness loaded or trusted those hooks. `--no-mail-nudge` disables both priorities.

@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -367,6 +369,63 @@ func TestHookNativeSessionUsesPiHeaderNotFilename(t *testing.T) {
 		if err != nil || id != "native" {
 			t.Fatal("native ID changed")
 		}
+	}
+}
+
+func TestHookEnrollLocalWriteErrorIsInvalid(t *testing.T) {
+	hookHome(t)
+
+	// A file where the cache folder belongs makes the machine marker and the
+	// enrollment file unwritable.
+	blocked := filepath.Join(t.TempDir(), "blocked")
+	if err := os.WriteFile(blocked, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if runtime.GOOS == "windows" {
+		t.Setenv("LOCALAPPDATA", blocked)
+	} else {
+		t.Setenv("XDG_CACHE_HOME", blocked)
+	}
+
+	_, err := hookMachine(true)
+
+	var stackErr *stack.Error
+	if !errors.As(err, &stackErr) || stackErr.Code != "invalid_input" || stackErr.Retryable || !strings.Contains(stackErr.Message, "cannot write the hook enrollment in") {
+		t.Fatalf("local write error: %v", err)
+	}
+}
+
+func TestHookEnrollRequiresInstalledHooks(t *testing.T) {
+	f := newTeam(t)
+	hookHome(t)
+	t.Chdir(f.project)
+
+	// No hooks installed for this folder and Agent.
+	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 2 || !strings.Contains(errout, "no a-stack hooks are installed") || !strings.Contains(errout, "hook install there first") {
+		t.Fatalf("enroll without install: %d %s", code, errout)
+	}
+
+	// Installed in this project's settings.
+	if _, errout, code := f.run("", "hook", "install", "--claude", "--project", "--credential-file", f.workerFile); code != 0 {
+		t.Fatalf("install: %s", errout)
+	}
+
+	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 0 {
+		t.Fatalf("enroll with project hooks: %s", errout)
+	}
+
+	// The folder's hooks belong to another Agent.
+	other := t.TempDir()
+	peerFile := filepath.Join(filepath.Dir(f.workerFile), "peer.json")
+	f.receipt(f.orchFile, f.scoped("agent", "register", "--name", "03-peer", "--new-credential-file", peerFile, "--operation-id", "enroll-two-agents-peer")...)
+
+	if _, errout, code := f.run("", "hook", "install", "--claude", "--credential-file", peerFile, "--worktree", other); code != 0 {
+		t.Fatalf("peer install: %s", errout)
+	}
+
+	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native", "--worktree", other); code != 2 || !strings.Contains(errout, "belong to another Agent") || !strings.Contains(errout, "hook install") {
+		t.Fatalf("enroll over another Agent's hooks: %d %s", code, errout)
 	}
 }
 

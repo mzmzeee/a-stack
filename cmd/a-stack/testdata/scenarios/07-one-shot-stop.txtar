@@ -1,3 +1,7 @@
+install-hooks claude
+install-hooks codex
+install-hooks pi
+install-hooks opencode
 as WORKER task status --task $TASK --progress working --expected-revision 2 --operation-id scenario-working
 as WORKER hook enroll --claude --native-session enrolled-claude
 event claude Stop $PROJECT enrolled-claude

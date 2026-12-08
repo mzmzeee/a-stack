@@ -14,9 +14,9 @@ import (
 	"github.com/mzmzeee/a-stack/internal/stack"
 )
 
-// mailCheckFixture starts a service with one Orchestrator assigned to n new
-// Tasks. send adds a message to a Task; check runs the CLI mail check as the
-// Orchestrator, with only its credential file for context, from args.
+// mailCheckFixture starts a service with one Orchestrator and a sender assigned
+// to n new Tasks. send adds a message from the sender; check runs the CLI mail
+// check as the Orchestrator, with only its credential file for context, from args.
 func mailCheckFixture(t *testing.T, n int) (tasks []string, send func(task, body string), check func(want int, flags ...string) mailCheckOutput, args []string) {
 	t.Helper()
 	ctx := context.Background()
@@ -85,14 +85,28 @@ func mailCheckFixture(t *testing.T, n int) (tasks []string, send func(task, body
 		t.Fatal(err)
 	}
 
+	senderFile := filepath.Join(private, "sender.json")
+	senderRegister := stack.AgentRegisterRequest{Context: ref, OperationID: op(), Name: "02-sender"}
+	if senderRegister.CredentialHash, err = stack.PrepareAgentCredential(senderFile, operator.Discovery.DatabaseID, "agent register", senderRegister.OperationID, senderRegister); err != nil {
+		t.Fatal(err)
+	}
+
+	sender := mutate(operator, "/v1/agent/register", senderRegister)
+
+	senderClient, err := stack.NewClient(dir, senderFile, stack.AgentCapability)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for range n {
 		task := mutate(client, "/v1/task/create", stack.TaskCreateRequest{Context: ref, OperationID: op(), Title: "Busy"})
 		mutate(client, "/v1/task/assign", stack.TaskChangeRequest{Context: ref, TaskID: task.ResourceID, OperationID: op(), ExpectedRevision: 1, AgentID: orch.ResourceID})
+		mutate(client, "/v1/task/assign", stack.TaskChangeRequest{Context: ref, TaskID: task.ResourceID, OperationID: op(), ExpectedRevision: 2, AgentID: sender.ResourceID})
 		tasks = append(tasks, task.ResourceID)
 	}
 
 	send = func(task, body string) {
-		mutate(client, "/v1/mail/send", stack.MailSendRequest{Context: ref, OperationID: op(), TaskID: task, Body: body})
+		mutate(senderClient, "/v1/mail/send", stack.MailSendRequest{Context: ref, OperationID: op(), TaskID: task, Body: body})
 	}
 	args = []string{"mail", "check", "--state-dir", dir, "--as", "agent", "--credential-file", file}
 	check = func(want int, flags ...string) mailCheckOutput {
@@ -252,5 +266,43 @@ func TestCLIMailCheckCursorFileConcurrentWriters(t *testing.T) {
 	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(file), ".a-stack-*"))
 	if len(matches) != 0 {
 		t.Fatal("temporary files left behind")
+	}
+}
+
+func TestCLIMailCheckCursorFileSkipsOwnMessages(t *testing.T) {
+	f := newTeam(t)
+	f.taskChange(f.orchFile, "skip-assign-orch", 2, "assign", "--agent", f.orch)
+	f.receipt(f.workerFile, f.scoped("mail", "send", "--task", f.task, "--body", "mine", "--operation-id", "skip-own")...)
+	f.receipt(f.orchFile, f.scoped("mail", "send", "--task", f.task, "--body", "theirs", "--operation-id", "skip-other")...)
+
+	file := filepath.Join(t.TempDir(), "cursor.json")
+	type page struct {
+		TaskID     string              `json:"task_id"`
+		Messages   []stack.MailMessage `json:"messages"`
+		OwnSkipped int                 `json:"own_skipped"`
+	}
+	check := func() []page {
+		t.Helper()
+
+		var envelope struct {
+			Data struct {
+				Tasks []page `json:"tasks"`
+			} `json:"data"`
+		}
+		out, errout, code := f.run(f.workerFile, f.scoped("mail", "check", "--cursor-file", file)...)
+		if code != 0 || json.Unmarshal([]byte(out), &envelope) != nil {
+			t.Fatalf("check: %d %s %s", code, out, errout)
+		}
+
+		return envelope.Data.Tasks
+	}
+
+	first := check()
+	if len(first) != 1 || first[0].TaskID != f.task || first[0].OwnSkipped != 1 || len(first[0].Messages) != 1 || first[0].Messages[0].Body != "theirs" {
+		t.Fatalf("own messages were not skipped: %+v", first)
+	}
+
+	if second := check(); len(second) != 0 {
+		t.Fatalf("cursor did not advance past own mail: %+v", second)
 	}
 }

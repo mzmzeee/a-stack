@@ -170,7 +170,7 @@ func hookMailNudge(ctx context.Context, client *stack.Client, id hookIdentity, i
 
 		if len(titles) > 0 {
 			sort.Strings(titles)
-			text = "a-stack: New Task mail on " + strings.Join(titles, ", ") + "; load the a-stack skill, then run mail check."
+			text = "a-stack: New Task mail on " + strings.Join(titles, ", ") + "; run your own mail check (load the a-stack skill first if you have not in this session)."
 		}
 
 		return nil
@@ -200,7 +200,7 @@ func hookMailNudge(ctx context.Context, client *stack.Client, id hookIdentity, i
 	return text
 }
 
-const urgentMailNudge = "a-stack: Urgent Task mail; load the a-stack skill, then run your own mail check before continuing."
+const urgentMailNudge = "a-stack: Urgent Task mail; run your own mail check now (load the a-stack skill first if you have not in this session)."
 
 type urgentHookCursor struct {
 	Identity   string                              `json:"identity"`

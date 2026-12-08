@@ -122,7 +122,7 @@ func acceptedFlags(command string) string {
 	} else if command == "hook enroll" {
 		return " as claude codex pi opencode state-dir credential-file workspace session agent name runtime-id worktree native-session native-agent json help "
 	} else if command == "hook uninstall" {
-		return " claude codex pi opencode project worktree json help "
+		return " claude codex pi opencode project state-dir credential-file workspace session agent name worktree json help "
 	} else if command == "service install" {
 		return " state-dir share json help "
 	} else if command == "service status" {
@@ -175,8 +175,10 @@ func acceptedFlags(command string) string {
 		allowed += "workspace operation-id name "
 	case "session list", "agent list":
 		allowed += "workspace session limit after "
-	case "session inspect", "mcp":
+	case "session inspect":
 		allowed += "workspace session "
+	case "mcp":
+		allowed += "workspace session cursor-file "
 	case "session export":
 		allowed += "workspace session markdown output include-archived "
 	case "session close", "session reopen":

@@ -16,7 +16,7 @@ A repository name, Task ID, quoted notice, report, research assignment or generi
 
 a-stack is a local service and CLI that lets a human Operator watch a team of AI coding Agents. The Agents share a Task graph, one Task mail thread per Task and Needs you questions through the `a-stack` CLI, and the Operator follows them in a browser view, where the only thing the Operator can do is answer a Needs you question.
 
-If you are the Session's Orchestrator, read [references/orchestrator.md](references/orchestrator.md) before planning: choose the smallest team, then create linked Tasks with their assignees. For nontrivial code work, use a builder and an independent verifier. For every command, flag and error, read [references/commands.md](references/commands.md).
+If you are the Session's Orchestrator, read [references/orchestrator.md](references/orchestrator.md) before planning: choose the smallest team, then create linked Tasks with their assignees. For nontrivial code work, use a builder and an independent verifier. Read [references/commands.md](references/commands.md) when you need a command, flag or error that this file does not show.
 
 ## Set yourself up when nobody briefed you
 
@@ -36,36 +36,43 @@ When an Orchestrator or the Operator briefs you, you get:
 - The Workspace ID and the Session ID. The CLI finds them from your credential file alone, so you need them only for an old service (see below).
 - Your Agent name, such as `02-worker`, and your Task IDs.
 - A state directory, only if the service does not use the default one.
-- A private folder for your helper scripts. If you get none, make one with `mktemp -d`.
+- A private folder for your mail cursor file and drafts. If you get none, use a folder named after you, such as `02-worker-work`, next to your credential file.
 
 If something is missing, ask the one who briefed you, or find it yourself: `me session inspect` shows your Workspace, Session and Orchestrator, and `me task list` your Tasks. Never guess an ID.
 
-Your Workspace and Session already exist. To set up means only to write the helper below. Apart from the self-setup above, never run `a-stack` with no command, `a-stack new` or `a-stack -r` (see Rules).
+Your Workspace and Session already exist. To set up means only to form your `me` command below. Apart from the self-setup above, never run `a-stack` with no command, `a-stack new` or `a-stack -r` (see Rules).
 
-## Set up your helper
+## Your `me` command
 
-Use the private folder you were given (create it with `mkdir -p -m 700` if it does not exist), or make one with `mktemp -d`. Keep your helper, your mail cursor file and your drafts there. It is not the state directory, and it is never shared: Agents that share a folder overwrite each other's files.
-
-Write a script named `me` in your private folder, with your real paths, and make it executable with `chmod +x`. It runs a-stack as you. Leave out `--state-dir /path/to/state` if you were given no state directory.
+Every Agent command runs as you through your credential file, which names your Workspace and Session:
 
 ```sh
-#!/bin/sh
-exec a-stack --state-dir /path/to/state --as agent --credential-file /path/to/02-worker.json "$@"
+a-stack --as agent --credential-file /path/to/02-worker.json session inspect
 ```
 
-Check it with `me session inspect`. If that fails with `this credential file is from before a-stack v0.1.5`, the service is too old to look up your Workspace and Session: add `--workspace WORKSPACE_ID --session SESSION_ID` from your brief before `"$@"`.
+Below, `me` stands for that whole prefix, `a-stack --as agent --credential-file /path/to/02-worker.json`, with your real path. Put `--state-dir /path/to/state` right after `a-stack` only if you were given a state directory. Type the full prefix in every command, not through a variable or a function: it works the same in sh, bash, Git Bash, PowerShell and cmd. On Linux and macOS you may instead put it in an executable `#!/bin/sh` script named `me` in your private folder (`exec a-stack --as agent --credential-file /path/to/02-worker.json "$@"`) and call that script by its full path.
 
-A script keeps working in shells that forget functions between commands. Write it with your file-write tool if you have one, and call it by its literal full path, not through a variable. Below, `me` stands for that full path, and `/your/private/folder/mail.json` for a file in your private folder.
+Check it with `me session inspect`. If that fails with `this credential file is from before a-stack v0.1.5`, the service is too old to look up your Workspace and Session: add `--workspace WORKSPACE_ID --session SESSION_ID` from your brief after the credential file.
+
+Keep your mail cursor file and drafts in your private folder; create it if it does not exist. It is not the state directory, and it is never shared: Agents that share a folder overwrite each other's files. Below, `/your/private/folder/mail.json` stands for a file in your private folder.
 
 ## Install the hooks
 
+Hooks exist for Claude Code and Codex on every system, and for Pi and OpenCode only on Linux and macOS. Gemini CLI and other harnesses have none. Without hooks for your harness, skip this section: run `mail check` yourself between steps and before you stop, and say once in Task mail that you have no hooks.
+
+Two Agents can have hooks in the same folder: each Agent has its own set, and installing for one keeps the other's hooks. Installing again for the same Agent replaces only that Agent's hooks. `hook uninstall` with `--credential-file` removes only that Agent's hooks for the folder; without it, it removes every Agent's a-stack hooks for the folder.
+
+As a Claude Code subagent, never run `hook install` or `hook enroll`, unless your brief explicitly supplies the parent session and subagent IDs: the parent's enrollment never enrolls its subagents, and a subagent's enroll can bind the parent's native session to the subagent identity.
+
 Install AND enroll from your own native session, in the folder you work in:
 
-1. Install: `a-stack hook install --credential-file /path/to/02-worker.json --claude`. Use `--codex`, `--pi` or `--opencode` for that harness; add `--state-dir` if given.
+1. Install: `a-stack hook install --project --credential-file /path/to/02-worker.json --claude`. With `--project` the hooks go into this folder's `.claude/settings.local.json`, not into your global settings. Use `--codex` for Codex; use `--pi` or `--opencode` without `--project` for those harnesses; add `--state-dir` if given.
 2. Enroll: `me hook enroll --claude` (use the same harness flag). This detects your native session ID from the harness environment. Without the flag it detects a single unambiguous harness. In Herdr, the successful bind below also enrolls, so it can replace this step.
 3. If detection reports missing metadata, use `me hook enroll --claude --native-session NATIVE_SESSION_ID`, or bind through Herdr. Use the native ID reported by the harness, never the a-stack Session ID. Do not invent an ID or look up another runtime's credentials. OpenCode may need this fallback because its session variable is not available in every version.
 
-Completion: enrollment prints success; otherwise keep using your brief and ordinary CLI mail, and report the enrollment blocker. Installation alone is not enrollment. Resume and compaction retain enrollment; every new native session must enroll again. Hooks load from the next start/resume (Pi can `/reload`); tell the Operator if a reload is needed. Skip hook setup as a Claude Code subagent unless its brief explicitly supplies the parent session and subagent IDs; the parent's enrollment never enrolls its subagents.
+Completion: enrollment prints success, and `me hook status` shows your enrollment as valid for this folder. Otherwise keep using your brief and ordinary CLI mail, and report the enrollment blocker. Installation alone is not enrollment. Resume and compaction retain enrollment; every new native session must enroll again. Hooks load from the next start/resume (Pi can `/reload`); tell the Operator if a reload is needed.
+
+When you have finished your last Task, remove your hooks with `a-stack hook uninstall --credential-file /path/to/02-worker.json` and the same `--project` and harness flag, in the same folder. Stale hooks otherwise run on every tool call of later sessions there.
 
 ## If you run inside Herdr
 
@@ -81,10 +88,10 @@ Follow your brief's responsibility for each Task; assignment for mail access is 
 
 1. Read the Task with `me task show --task T`. Its `revision` is your first `R`. Run `me task dependencies --task T`: while a prerequisite is not Finished, set Waiting with a reason that names it, and start only when it is done or its assignee says in Task mail that you can. Read your new Task mail with `me mail check --cursor-file /your/private/folder/mail.json`. If the output has `"more": true`, run the same check again. When you take over a Task that another Agent started, also read `me task handoff --task T`: the report, the open question and the latest Task mail. Check the mail coverage and omitted count; read earlier mail without a cursor or continue with the returned cursor when needed.
 2. Start (a new Task is Waiting until an assignee starts it): `me task status --task T --progress working --expected-revision R --operation-id 02-worker-start-1`. The receipt's `revision` is your next `R`.
-3. Before editing shared areas, claim the files or folders relative to the Workspace root: `me task claim --task T --path src --path docs/api.md --expected-revision R --operation-id 02-worker-claim-1`. Use the receipt's revision as your next `R`. Read its `warnings`: overlaps name the other Task and its Agents. Coordinate in Task mail before editing the same files; the warning is advisory, not a lock. `me task claims --task T` reads current claims and overlaps. Release paths with `task unclaim` using the same flags; finishing or cancelling releases all claims. Then do the work. At each milestone, send one short Task mail without mentions: `me mail send --task T --body 'Tests pass; writing docs next' --operation-id 02-worker-mail-01`. A Working Task with no change and no Task mail for 30 minutes shows the Operator that it is quiet, as if you had stopped.
+3. Before editing shared areas, claim the files or folders relative to the Workspace root: `me task claim --task T --path src --path docs/api.md --expected-revision R --operation-id 02-worker-claim-1`. Use the receipt's revision as your next `R`. Read its `warnings`: overlaps name the other Task and its Agents. Coordinate in Task mail before editing the same files; the warning is advisory, not a lock. `me task claims --task T` reads current claims and overlaps. Release paths with `task unclaim` using the same flags; finishing or cancelling releases all claims. Then do the work. At each milestone, send one short Task mail of one line without mentions, at most one every 10 minutes; results belong in the report: `me mail send --task T --body 'Tests pass; writing docs next' --operation-id 02-worker-mail-01`. A Working Task with no change and no Task mail for 30 minutes shows the Operator that it is quiet, as if you had stopped.
 4. Run `me mail check --cursor-file /your/private/folder/mail.json` again between big steps and before you finish. It shows only mail you have not seen. Answer what other assignees ask you with `me mail reply --message MESSAGE_ID --body 'Your answer' --operation-id 02-worker-reply-01`. It routes to the original Task and mentions its sender if still assigned; all current assignees can read it.
 5. If you own the Task's report, write it: `me task report --task T --report 'What was done, and where' --expected-revision R --operation-id 02-worker-report-1`. For long text, use `--body-file FILE` or `--body-file -` (stdin) instead of `--report`. The report is shared and each report replaces the last one, so read it first. Helpers send their results and evidence in Task mail instead of replacing it.
-6. Tell the other assignees in Task mail what you did. The report/finish owner finishes when the whole Task's agreed work is done: `me task status --task T --progress finished --summary 'What was done' --expected-revision R --operation-id 02-worker-finish-1`. Finishing needs no Orchestrator approval. Ownership is a working agreement, not a permission restriction. If only your part is done, send evidence and the next handoff in Task mail; do not finish the whole Task. Leave it Working while others work, or Waiting with a reason when everyone is blocked.
+6. Tell the other assignees in Task mail what you did. Your final message on a Task mentions the Orchestrator if it is assigned, such as `@01-orchestrator DONE: tests pass, report written`: a Task that finishes without a mention can go unnoticed. The report/finish owner finishes when the whole Task's agreed work is done: `me task status --task T --progress finished --summary 'What was done' --expected-revision R --operation-id 02-worker-finish-1`. Finishing needs no Orchestrator approval. Ownership is a working agreement, not a permission restriction. If only your part is done, send evidence and the next handoff in Task mail; do not finish the whole Task. Leave it Working while others work, or Waiting with a reason when everyone is blocked.
 
 A finished Task stays in the Operator's graph until it is archived. The Orchestrator archives side work, and a-stack archives a done Task once every Task that depends on it is done, or a day after it ended.
 
@@ -99,9 +106,10 @@ Use `mail send|reply --urgent` rarely: a stop request, blocker or contract chang
 ## Rules
 
 - Every change needs `--operation-id` with 8 to 128 letters, digits, `_` or `-`. Use a new, unique ID for each change, such as `02-worker-mail-03`. Reuse an ID only to retry the same unchanged command after a lost response.
-- Every Task change needs `--expected-revision R`. `R` is the `revision` of the Task you read last, or of the receipt of your last change to that Task. A mail receipt's `revision` is the message number, not a Task revision. Do not read the Task again only to get `R`: the check exists to tell you that someone else changed the Task. On `conflict`, read the Task again, decide whether the change still applies, and send it with the new revision and a NEW operation ID.
+- Every Task change needs `--expected-revision R`. `R` is the `revision` of the Task you read last, or of the receipt of your last change to that Task. A mail receipt's `revision` is the message number, not a Task revision. Do not read the Task again only to get `R`: the check exists to tell you that someone else changed the Task. On a Task with other assignees, expect `R` to change; that is normal. On `conflict` with `current_revision`, the Task changed: check `current_progress` (and `current_question`), decide whether the change still applies, and send it with `current_revision` as `R` and a NEW operation ID; run `task show` only when you must see what changed. A `conflict` without `current_revision` means that the change is not allowed in the Task's current state, such as a progress update on a Finished Task: read `message` and do not retry it unchanged.
 - Each mention interrupts someone. Mention only when the recipient must act on a question, decision or blocking finding, or for final DONE. Progress mail carries no mention. Never mention the same Agent again until it answered or 10 minutes passed. The Orchestrator follows report files and Task mail; a mention is not a delivery receipt.
 - Each `@name` in a mail body must be a current assignee of that Task, or the whole send fails with `mention target must be a current Task assignee`. Check who can read and be mentioned with `me mail recipients --task T`, and write other names without `@`. Only assignees can read a Task's mail, so the Orchestrator reads it only when it is assigned.
+- On Windows in Git Bash, never start a text argument with `/`: Git Bash turns it into a Windows path (`--body '/login works'` arrives as `C:/Program Files/Git/login works`), and the command still succeeds. Put such text in a file and pass `--body-file`, or start the command with `MSYS_NO_PATHCONV=1` and write file paths as `C:/...`.
 - Refer to a credential file only by its path. Never print, paste, log or commit its contents, or the part of a browser URL after `#`.
 - Run every command as yourself, through `me`: with `--as agent` and your own `--credential-file`, which names your Workspace and Session. No Agent command uses the current folder to choose a Workspace or a Session.
 - Keep every piece of this registered assignment on a Task, so the Operator sees it. Do unrelated requests without a-stack. When you find work outside your Tasks, ask the Orchestrator in Task mail to create and link a Task for it; do not do it quietly. Keep `progress` true: Working while you work, Waiting with a reason while you wait, and Finished with a report when done.

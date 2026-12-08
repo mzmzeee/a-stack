@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -397,9 +398,29 @@ func TestCLINewHandsOffToOrchestrator(t *testing.T) {
 	}
 
 	// The brief names the hook install for the agent's harness; a state
-	// directory that is not the default goes into it.
-	install := "run a-stack hook install --state-dir " + shellQuote(dir) + " --credential-file " + shellQuote(got.Credential) + " --claude (or --codex, --pi or --opencode"
-	for _, want := range []string{got.Credential, got.WorkspaceID, got.SessionID, "01-orch", "orchestrator reference", install, "me herdr bind --notices hook --agent " + got.OrchestratorID, "restart your harness in this pane", "me agent list"} {
+	// directory that is not the default goes into it. It names a private
+	// folder next to the credential instead of a temp folder. On Windows
+	// only --claude and --codex work, and Herdr is unavailable.
+	harness := " --claude (or --codex, --pi or --opencode"
+	want := []string{got.Credential, got.WorkspaceID, got.SessionID, "01-orch", "orchestrator reference", "Your private folder: " + filepath.Join(filepath.Dir(got.Credential), "01-orch-work")}
+	if runtime.GOOS == "windows" {
+		harness = " --claude (or --codex"
+
+		for _, unwanted := range []string{"Herdr", "--pi", "--opencode", "mktemp -d"} {
+			if strings.Contains(got.Brief, unwanted) {
+				t.Fatalf("Windows brief mentions %q: %s", unwanted, got.Brief)
+			}
+		}
+	} else {
+		want = append(want, "or bind in Herdr", "me herdr bind --notices hook --agent "+got.OrchestratorID, "restart your harness in this pane", "me agent list")
+	}
+
+	if strings.Contains(got.Brief, "mktemp -d") {
+		t.Fatalf("brief still asks for a temp folder: %s", got.Brief)
+	}
+
+	want = append(want, "run a-stack hook install --state-dir "+shellQuote(dir)+" --credential-file "+shellQuote(got.Credential)+harness)
+	for _, want := range want {
 		if !strings.Contains(got.Brief, want) {
 			t.Fatalf("brief lacks %q: %s", want, got.Brief)
 		}

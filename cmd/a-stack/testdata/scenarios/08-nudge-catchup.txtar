@@ -1,5 +1,6 @@
 as ORCH task assign --task $TASK --agent $ORCH_ID --expected-revision 2 --operation-id scenario-assign-orch
 seed-mail 2105
+install-hooks pi
 as WORKER hook enroll --pi --native-session enrolled
 # First event catches up silently, without consuming the Agent's own cursor.
 event pi PostToolUse $PROJECT enrolled

@@ -123,7 +123,12 @@ func TestHookEnrollDetectsOnlyExplicitCurrentSession(t *testing.T) {
 		t.Run(harness, func(t *testing.T) {
 			f := newTeam(t)
 			hookHome(t)
+			withShims(t, true)
 			t.Chdir(f.project)
+
+			if _, errout, code := f.run("", "hook", "install", "--"+harness, "--credential-file", f.workerFile); code != 0 {
+				t.Fatalf("install: %s", errout)
+			}
 
 			before := hookFiles(t)
 			_, _, code := f.run(f.workerFile, "hook", "enroll", "--"+harness)
@@ -156,6 +161,10 @@ func TestHookEnrollKeepsInstalledRuntimeObservation(t *testing.T) {
 	t.Chdir(f.project)
 	f.receipt(f.workerFile, f.scoped("agent", "attach", "--agent", f.worker, "--runtime-id", "installed-runtime", "--expected-revision", "1", "--operation-id", "enroll-existing-runtime")...)
 	t.Setenv("CODEX_THREAD_ID", "native")
+
+	if _, errout, code := f.run("", "hook", "install", "--codex", "--credential-file", f.workerFile); code != 0 {
+		t.Fatalf("install: %s", errout)
+	}
 
 	_, errout, code := f.run(f.workerFile, "hook", "enroll", "--codex")
 	if code != 0 {

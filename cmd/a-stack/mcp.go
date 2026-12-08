@@ -37,9 +37,13 @@ type mcpRPCError struct {
 	Data    any    `json:"data,omitempty"`
 }
 
-func mcpCommand(ctx context.Context, state, credential, kind string, l lifecycleFlags, stdin io.Reader, stdout io.Writer, remotes ...string) error {
+func mcpCommand(ctx context.Context, state, credential, kind string, l lifecycleFlags, stdin io.Reader, stdout io.Writer, cursorFile string, remotes ...string) error {
 	if credential == "" || kind != "" && kind != "agent" {
 		return invalid("mcp requires --credential-file for one Agent; --as must be agent when given")
+	}
+
+	if cursorFile == "-" {
+		return invalid("mcp --cursor-file needs a file, not stdin")
 	}
 
 	remote := ""
@@ -64,7 +68,7 @@ func mcpCommand(ctx context.Context, state, credential, kind string, l lifecycle
 		return missingContext
 	}
 
-	return serveMCP(ctx, client, stack.Context{WorkspaceID: l.workspace, SessionID: l.session}, stdin, stdout)
+	return serveMCP(ctx, client, stack.Context{WorkspaceID: l.workspace, SessionID: l.session}, cursorFile, stdin, stdout)
 }
 
 func mcpObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
@@ -83,7 +87,7 @@ func mcpID(raw json.RawMessage) bool {
 	return err == nil
 }
 
-func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, stdin io.Reader, stdout io.Writer) error {
+func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, cursorFile string, stdin io.Reader, stdout io.Writer) error {
 	scanner := bufio.NewScanner(stdin)
 	// The service bounds requests at 1 MiB. Leave room for the RPC envelope.
 	scanner.Buffer(make([]byte, 4096), 2*stack.MaxRequestBytes)
@@ -195,7 +199,7 @@ func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, stdi
 						}
 					}
 
-					data, err := mcpCall(ctx, client, ref, *tool, params["arguments"])
+					data, err := mcpCall(ctx, client, ref, *tool, params["arguments"], cursorFile)
 					if err != nil {
 						var e *stack.Error
 						if !errors.As(err, &e) {

@@ -1,6 +1,7 @@
 # Five workers, one human-facing Orchestrator, one unattended pane.
 # The internal/stack runner supplies a fake notifier clock and real CLI hooks.
 binding-mode hook
+exec $BIN hook install --codex --state-dir $STATE --credential-file $CRED --workspace $WS --session $SESSION --agent $AGENT --worktree $PROJECT
 exec $BIN --state-dir $STATE --as agent --credential-file $CRED hook enroll --codex --native-session quiet-native --agent $AGENT
 hook-event SessionStart
 stdin $WORK/event.json

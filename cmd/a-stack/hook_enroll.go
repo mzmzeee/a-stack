@@ -33,6 +33,12 @@ func enrollmentFile(agent string) (string, error) {
 	return filepath.Join(hookCacheDir(cache, agent), "enrollment"), nil
 }
 
+// cannotWriteHooks reports a local write failure as invalid_input that names
+// the folder, not as a retryable service outage.
+func cannotWriteHooks(dir string, err error) error {
+	return invalid("cannot write the hook enrollment in " + printable(dir) + ": " + err.Error())
+}
+
 // The random machine marker stays local, outside per-Agent enrollment files.
 // The hostname also rejects an accidentally copied cache on a renamed host.
 func hookMachine(create bool) (string, error) {
@@ -45,12 +51,12 @@ func hookMachine(create bool) (string, error) {
 	data, err := os.ReadFile(file)
 	if os.IsNotExist(err) && create {
 		if err = os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-			return "", err
+			return "", cannotWriteHooks(filepath.Dir(file), err)
 		}
 
 		var token [32]byte
 		if _, err = rand.Read(token[:]); err != nil {
-			return "", err
+			return "", cannotWriteHooks(filepath.Dir(file), err)
 		}
 
 		f, openErr := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -59,20 +65,24 @@ func hookMachine(create bool) (string, error) {
 			closeErr := f.Close()
 
 			if err != nil {
-				return "", err
+				return "", cannotWriteHooks(filepath.Dir(file), err)
 			}
 
 			if closeErr != nil {
-				return "", closeErr
+				return "", cannotWriteHooks(filepath.Dir(file), closeErr)
 			}
 		} else if !os.IsExist(openErr) {
-			return "", openErr
+			return "", cannotWriteHooks(filepath.Dir(file), openErr)
 		}
 
 		data, err = os.ReadFile(file)
 	}
 
 	if err != nil {
+		if create {
+			return "", cannotWriteHooks(filepath.Dir(file), err)
+		}
+
 		return "", err
 	}
 
@@ -126,7 +136,11 @@ func enrollHook(id hookIdentity, harness, session, subagent string, revision int
 	}
 
 	machine, err := hookMachine(true)
-	if err != nil || machine == "" {
+	if err != nil {
+		return err
+	}
+
+	if machine == "" {
 		return invalid("cannot identify this machine")
 	}
 
@@ -146,7 +160,7 @@ func enrollHook(id hookIdentity, harness, session, subagent string, revision int
 	}
 
 	if err := writeAtomic(file, data, 0o600); err != nil {
-		return err
+		return cannotWriteHooks(filepath.Dir(file), err)
 	}
 
 	return clearHookPending(id, worktree)
@@ -233,6 +247,82 @@ func (f *hookFlags) detectNativeSession() error {
 	}
 
 	return nil
+}
+
+// requireInstalledHooks refuses to enroll when no a-stack hook command for
+// this Agent is installed for the folder, so enrollment cannot report success
+// while the hooks stay silent. Hooks of another Agent in the same folder are
+// named, because the fix is to install for this Agent there.
+func (h *hookInstall) requireInstalledHooks() error {
+	harness := ""
+	for name, enabled := range map[string]bool{"claude": h.flags.claude, "codex": h.flags.codex, "pi": h.flags.pi, "opencode": h.flags.opencode} {
+		if enabled {
+			if harness != "" {
+				return invalid("choose exactly one harness to enroll")
+			}
+
+			harness = name
+		}
+	}
+
+	if harness == "" {
+		return invalid("choose a harness to enroll")
+	}
+
+	settings, err := hookSettings(h.flags, false)
+	if err != nil {
+		return err
+	}
+
+	files := map[string]bool{}
+	if file := settings[harness]; file != "" {
+		files[file] = true
+	}
+
+	if harness == "claude" || harness == "codex" {
+		name := ".claude/settings.local.json"
+		if harness == "codex" {
+			name = ".codex/hooks.json"
+		}
+
+		if dir, err := os.Getwd(); err == nil {
+			files[filepath.Join(dir, filepath.FromSlash(name))] = true
+		}
+
+		files[filepath.Join(h.identity.worktree, filepath.FromSlash(name))] = true
+	}
+
+	otherAgent := false
+	for file := range files {
+		commands, err := installedHookCommands(file)
+		if err != nil {
+			return err
+		}
+
+		for _, command := range commands {
+			installed, ok := installedHookIdentity(command, harness)
+			if !ok {
+				continue
+			}
+
+			worktree, err := stack.ResolvePath(installed.worktree)
+			if err != nil || worktree != h.identity.worktree {
+				continue
+			}
+
+			if installed.agent == h.identity.agent {
+				return nil
+			}
+
+			otherAgent = true
+		}
+	}
+
+	if otherAgent {
+		return invalid("the a-stack hooks for " + printable(h.identity.worktree) + " belong to another Agent; run hook install for this Agent there, or pass --worktree")
+	}
+
+	return invalid("no a-stack hooks are installed for " + printable(h.identity.worktree) + "; run hook install there first, or pass --worktree")
 }
 
 func (h *hookInstall) enroll(ctx context.Context) error {

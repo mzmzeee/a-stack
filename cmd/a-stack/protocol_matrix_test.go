@@ -56,7 +56,7 @@ func (f protocolMatrixFixture) mcp(t *testing.T, name string, args any, want str
 
 	for _, tool := range mcpTools {
 		if tool.Name == name {
-			data, err := mcpCall(f.ctx, f.client, f.hook.ref, tool, raw)
+			data, err := mcpCall(f.ctx, f.client, f.hook.ref, tool, raw, "")
 			if want != "allowed" {
 				var failure *stack.Error
 				if !errors.As(err, &failure) || failure.Code != want {

@@ -242,12 +242,33 @@ func mailCheck(ctx context.Context, client *stack.Client, r stack.MailCheckReque
 		return json.Marshal(map[string]any{"data": out})
 	}
 
+	sender := ""
+	if client != nil {
+		sender = client.Credential.AgentName
+	}
+
 	cursors := r.Cursors
 	out.Tasks = []stack.MailPage{}
 	for _, page := range envelope.Data.Tasks {
 		cursors[page.TaskID] = page.Cursor
 		partial = partial || page.More
-		if len(page.Messages) > 0 || page.More {
+
+		if sender != "" {
+			kept := make([]stack.MailMessage, 0, len(page.Messages))
+			for _, message := range page.Messages {
+				// Operator mail has SenderKind "operator" and is never the caller's own.
+				if message.SenderKind != "operator" && message.SenderName == sender {
+					page.OwnSkipped++
+					continue
+				}
+
+				kept = append(kept, message)
+			}
+
+			page.Messages = kept
+		}
+
+		if len(page.Messages) > 0 || page.More || page.OwnSkipped > 0 {
 			out.Tasks = append(out.Tasks, page)
 		}
 	}

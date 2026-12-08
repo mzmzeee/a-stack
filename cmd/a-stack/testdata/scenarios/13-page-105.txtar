@@ -1,3 +1,4 @@
+as ORCH task assign --task $TASK --agent $ORCH_ID --expected-revision 2 --operation-id scenario-assign-orch
 seed-mail
 as WORKER mail check --cursor-file $WORK/agent-cursor.json
 stdout message-001

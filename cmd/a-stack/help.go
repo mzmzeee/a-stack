@@ -33,7 +33,7 @@ var helpGroups = []helpGroup{
 		{"skill install", "", "Install the agent skill in ~/.claude and ~/.agents"},
 		{"skill uninstall", "", "Remove the agent skill from ~/.claude and ~/.agents"},
 		{"hook install", "", "Add a-stack hooks for one Agent to Claude Code and Codex, or Pi or OpenCode"},
-		{"hook uninstall", "", "Remove this folder's a-stack hooks"},
+		{"hook uninstall", "", "Remove this folder's a-stack hooks, or only this Agent's with a credential"},
 		{"hook enroll", "", "Enroll this native harness session as the Agent"},
 		{"hook status", "", "Show this Agent’s installed hooks and native-session enrollment"},
 		{"hook", "", "Handle one hook event (run by the harness)"},

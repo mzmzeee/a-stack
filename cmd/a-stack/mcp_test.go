@@ -57,7 +57,7 @@ func TestMCPProtocol(t *testing.T) {
 	send(9, "tools/list", map[string]any{"cursor": "no-such-page"})
 
 	var out bytes.Buffer
-	if err := serveMCP(context.Background(), nil, stack.Context{}, &input, &out); err != nil {
+	if err := serveMCP(context.Background(), nil, stack.Context{}, "", &input, &out); err != nil {
 		t.Fatal(err)
 	}
 
@@ -79,7 +79,7 @@ func TestMCPProtocol(t *testing.T) {
 
 		if i == 6 {
 			var result struct{ Tools []mcpTool }
-			if string(reply.ID) != `"tools"` || json.Unmarshal(reply.Result, &result) != nil || len(result.Tools) != 15 {
+			if string(reply.ID) != `"tools"` || json.Unmarshal(reply.Result, &result) != nil || len(result.Tools) != 20 {
 				t.Fatal("tools/list shape or ID")
 			}
 
@@ -115,7 +115,7 @@ func TestMCPModernAndVersionNegotiation(t *testing.T) {
 		_ = json.NewEncoder(&input).Encode(map[string]any{"jsonrpc": "2.0", "id": i, "method": r.method, "params": r.params})
 	}
 
-	if err := serveMCP(context.Background(), nil, stack.Context{}, &input, &output); err != nil {
+	if err := serveMCP(context.Background(), nil, stack.Context{}, "", &input, &output); err != nil {
 		t.Fatal(err)
 	}
 
@@ -146,7 +146,7 @@ func TestMCPModernAndVersionNegotiation(t *testing.T) {
 		params["protocolVersion"] = protocol
 
 		_ = json.NewEncoder(&input).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params})
-		if err := serveMCP(context.Background(), nil, stack.Context{}, &input, &output); err != nil {
+		if err := serveMCP(context.Background(), nil, stack.Context{}, "", &input, &output); err != nil {
 			t.Fatal(err)
 		}
 
@@ -163,7 +163,7 @@ func TestMCPModernAndVersionNegotiation(t *testing.T) {
 
 func TestMCPInputLimitsAndArguments(t *testing.T) {
 	var output bytes.Buffer
-	if err := serveMCP(context.Background(), nil, stack.Context{}, strings.NewReader(strings.Repeat("x", 2*stack.MaxRequestBytes)), &output); err == nil {
+	if err := serveMCP(context.Background(), nil, stack.Context{}, "", strings.NewReader(strings.Repeat("x", 2*stack.MaxRequestBytes)), &output); err == nil {
 		t.Fatal("unbounded input")
 	}
 
@@ -192,10 +192,12 @@ type mcpClientTest struct {
 	modern bool
 }
 
-func newMCPClientTest(t *testing.T, f *team, credential string, modern bool) *mcpClientTest {
+func newMCPClientTest(t *testing.T, f *team, credential string, modern bool, extra ...string) *mcpClientTest {
 	t.Helper()
 
-	command := child(t, "mcp", "--state-dir", f.state, "--credential-file", credential)
+	args := append([]string{"mcp", "--state-dir", f.state, "--credential-file", credential}, extra...)
+
+	command := child(t, args...)
 	in, err := command.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -335,10 +337,16 @@ func TestMCPToolsThroughStdioAndDisposableService(t *testing.T) {
 	worker.tool("task_report", map[string]any{"task_id": f.task, "expected_revision": 3, "report": "Stdio report\nsecond line", "operation_id": "mcp-report-task"}, "")
 	worker.tool("task_attention_set", map[string]any{"task_id": f.task, "expected_revision": 4, "question": "Which release?", "operation_id": "mcp-question-task"}, "")
 	worker.tool("task_attention_resolve", map[string]any{"task_id": f.task, "expected_revision": 5, "note": "Use current", "operation_id": "mcp-resolve-task"}, "")
-	worker.tool("mail_send", map[string]any{"task_id": f.task, "body": "Ready @02-worker", "operation_id": "mcp-mail-message"}, "")
+
+	var sent stack.Receipt
+	if json.Unmarshal(worker.tool("mail_send", map[string]any{"task_id": f.task, "body": "Ready @02-worker", "operation_id": "mcp-mail-message"}, ""), &sent) != nil || sent.ResourceID == "" {
+		t.Fatal("mail send")
+	}
+
+	worker.tool("mail_reply", map[string]any{"message_id": sent.ResourceID, "body": "Reply back", "operation_id": "mcp-mail-reply"}, "")
 
 	var page stack.MailPage
-	if json.Unmarshal(worker.tool("mail_read", map[string]any{"task_id": f.task, "limit": 1}, ""), &page) != nil || len(page.Messages) != 1 {
+	if json.Unmarshal(worker.tool("mail_read", map[string]any{"task_id": f.task, "limit": 2}, ""), &page) != nil || len(page.Messages) != 2 {
 		t.Fatal("mail read")
 	}
 
@@ -367,6 +375,31 @@ func TestMCPToolsThroughStdioAndDisposableService(t *testing.T) {
 	worker.tool("task_status", map[string]any{"task_id": f.task, "expected_revision": 6, "progress": "finished", "summary": "All delivered", "operation_id": "mcp-finish-task"}, "")
 }
 
+func TestMCPMailCheckCursorFile(t *testing.T) {
+	f := newTeam(t)
+	f.taskChange(f.orchFile, "mcp-cursor-assign", 2, "assign", "--agent", f.orch)
+	f.receipt(f.workerFile, f.scoped("mail", "send", "--task", f.task, "--body", "mine", "--operation-id", "mcp-cursor-own")...)
+	f.receipt(f.orchFile, f.scoped("mail", "send", "--task", f.task, "--body", "theirs", "--operation-id", "mcp-cursor-other")...)
+
+	file := filepath.Join(t.TempDir(), "cursor.json")
+	worker := newMCPClientTest(t, f, f.workerFile, false, "--cursor-file", file)
+
+	var first stack.MailCheckPage
+	if json.Unmarshal(worker.tool("mail_check", map[string]any{}, ""), &first) != nil || len(first.Tasks) != 1 {
+		t.Fatalf("cursor check: %+v", first)
+	}
+
+	page := first.Tasks[0]
+	if page.TaskID != f.task || page.OwnSkipped != 1 || len(page.Messages) != 1 || page.Messages[0].Body != "theirs" {
+		t.Fatalf("own messages were not skipped: %+v", page)
+	}
+
+	var second stack.MailCheckPage
+	if json.Unmarshal(worker.tool("mail_check", map[string]any{}, ""), &second) != nil || len(second.Tasks) != 0 {
+		t.Fatalf("cursor file did not advance: %+v", second)
+	}
+}
+
 func TestMCPRequiresExplicitAgentCredential(t *testing.T) {
 	f := newTeam(t)
 	for _, flags := range [][]string{nil, {"--credential-file", filepath.Join(f.state, "operator.json")}, {"--credential-file", f.workerFile, "--as", "operator"}, {"--credential-file", f.workerFile, "--as", "browser"}} {
@@ -390,5 +423,46 @@ func TestMCPRequiresExplicitAgentCredential(t *testing.T) {
 	command.Stdout, command.Stderr = &out, &errs
 	if err := command.Run(); err != nil || out.Len() != 0 || errs.Len() != 0 {
 		t.Fatalf("MCP EOF: %v", err)
+	}
+}
+
+func TestMCPClaimReopenAndAck(t *testing.T) {
+	f := newTeam(t)
+	revision := f.taskChange(f.orchFile, "mcp-tools-assign-orch", 2, "assign", "--agent", f.orch)
+	ask := f.receipt(f.orchFile, f.scoped("mail", "send", "--task", f.task, "--body", "Confirm", "--ack-required", "--ack-from", "02-worker", "--operation-id", "mcp-tools-ask")...)
+
+	worker := newMCPClientTest(t, f, f.workerFile, false)
+	call := func(name string, args map[string]any) stack.Receipt {
+		t.Helper()
+
+		var receipt stack.Receipt
+		if json.Unmarshal(worker.tool(name, args, ""), &receipt) != nil || receipt.OperationID == "" {
+			t.Fatalf("%s returned no receipt", name)
+		}
+
+		return receipt
+	}
+
+	call("mail_ack", map[string]any{"message_id": ask.ResourceID, "operation_id": "mcp-tools-ack"})
+	revision = call("task_claim", map[string]any{"task_id": f.task, "expected_revision": revision, "paths": []string{"docs"}, "operation_id": "mcp-tools-claim"}).Revision
+
+	out, stderr, code := f.run(f.workerFile, f.scoped("task", "claims", "--task", f.task)...)
+	if code != 0 || !strings.Contains(out, "docs") {
+		t.Fatalf("claim not stored: %d %s %s", code, out, stderr)
+	}
+
+	revision = call("task_unclaim", map[string]any{"task_id": f.task, "expected_revision": revision, "paths": []string{"docs"}, "operation_id": "mcp-tools-unclaim"}).Revision
+	revision = f.taskChange(f.workerFile, "mcp-tools-working", revision, "status", "--progress", "working")
+	revision = f.taskChange(f.workerFile, "mcp-tools-finish", revision, "status", "--progress", "finished", "--summary", "Done")
+	call("task_reopen", map[string]any{"task_id": f.task, "expected_revision": revision, "reason": "Review found a defect", "operation_id": "mcp-tools-reopen"})
+
+	out, stderr, code = f.run(f.workerFile, f.scoped("task", "show", "--task", f.task, "--json")...)
+	var shown struct {
+		Data struct {
+			Progress string `json:"progress"`
+		} `json:"data"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &shown) != nil || shown.Data.Progress == "" || shown.Data.Progress == "finished" {
+		t.Fatalf("task not reopened: %d %s %s", code, out, stderr)
 	}
 }
