@@ -21,9 +21,7 @@ func TestBackupRejectsUnsafeDestinationsWithoutPublishingFiles(t *testing.T) {
 
 	// Resolve an ancestor symlink, not merely a symlink as the direct parent.
 	alias := filepath.Join(private, "state-alias")
-	if err := os.Symlink(state, alias); err != nil {
-		t.Skip("symlinks unavailable:", err)
-	}
+	symlinkErr := os.Symlink(state, alias)
 
 	public := filepath.Join(private, "public")
 	if err := os.Mkdir(public, 0o755); err != nil {
@@ -57,6 +55,10 @@ func TestBackupRejectsUnsafeDestinationsWithoutPublishingFiles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.name == "public directory" {
 				unixOnly(t, "a backup folder is private by its access list")
+			}
+
+			if tc.name == "symlinked state ancestor" && symlinkErr != nil {
+				t.Skip("symlinks unavailable:", symlinkErr)
 			}
 
 			_, err := s.Store.Backup(ctx, tc.token, tc.destination)

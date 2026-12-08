@@ -318,12 +318,11 @@ func TestCapabilitiesAndPrivateFiles(t *testing.T) {
 	}
 
 	link := filepath.Join(dir, "linked.json")
-	if err := os.Symlink(filepath.Join(dir, "operator.json"), link); err != nil {
-		t.Skip("symlinks unavailable:", err)
+	// Windows without Developer Mode cannot create symlinks; skip only this check.
+	if os.Symlink(filepath.Join(dir, "operator.json"), link) == nil {
+		_, err = ReadCredential(link)
+		requireCode(t, err, "invalid_input")
 	}
-
-	_, err = ReadCredential(link)
-	requireCode(t, err, "invalid_input")
 	// On Windows the access list of the folder, not the mode, keeps files
 	// private; state_windows_test.go reads it back.
 	if posixModes {

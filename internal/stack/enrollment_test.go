@@ -14,12 +14,14 @@ func TestPrepareAgentCredentialRejectsCheckoutDestinations(t *testing.T) {
 
 	outside := privateTestDir(t)
 	alias := filepath.Join(outside, "checkout-alias")
-	if err := os.Symlink(checkout, alias); err != nil {
-		t.Skip("symlinks unavailable:", err)
-	}
+	symlinkErr := os.Symlink(checkout, alias)
 
 	for _, kind := range []string{"direct", "symlink-ancestor"} {
 		t.Run(kind, func(t *testing.T) {
+			if kind == "symlink-ancestor" && symlinkErr != nil {
+				t.Skip("symlinks unavailable:", symlinkErr)
+			}
+
 			parent := filepath.Join(checkout, kind)
 			if err := os.Mkdir(parent, 0o700); err != nil {
 				t.Fatal(err)
