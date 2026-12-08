@@ -177,7 +177,7 @@ func TestTransferThroughTLSAndFriendLink(t *testing.T) {
 		hashes[id] = tokenHash(opaqueID())
 	}
 
-	restored := transferCall[TransferStatus](t, local, "/v1/session/transfer/import", TransferImportRequest{Bundle: reverse, AgentHashes: hashes, Machine: "laptop", LocalRuntime: true})
+	restored := transferCall[TransferStatus](t, local, "/v1/session/transfer/import", TransferImportRequest{Bundle: reverse, AgentHashes: hashes, Machine: "laptop"})
 	cutover := TransferChangeRequest{Context: ref, TransferID: reverse.TransferID, DestinationDatabase: source.service.Store.id}
 	_, err = friend.Do(ctx, "POST", "/v1/session/transfer/seal", cutover)
 	requireCode(t, err, "forbidden")

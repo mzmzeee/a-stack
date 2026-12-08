@@ -33,7 +33,9 @@ type TransferExportRequest struct {
 	Repository string `json:"repository"`
 }
 type TransferImportRequest struct {
-	Machine       string            `json:"machine,omitempty"`
+	Machine string `json:"machine,omitempty"`
+	// LocalRuntime is ignored. Older clients still send it, and the service
+	// refuses unknown fields.
 	LocalRuntime  bool              `json:"local_runtime,omitempty"`
 	Bundle        TransferBundle    `json:"bundle"`
 	WorkspacePath string            `json:"workspace_path,omitempty"`
@@ -309,7 +311,7 @@ func (s *Store) ImportTransfer(ctx context.Context, token string, r TransferImpo
 		return result, failure("invalid_input", "transfer format or schema differs; upgrade both services and start a fresh transfer")
 	}
 
-	if !validHash(b.SourceFingerprint) || !validHash(b.ReleaseHash) || b.Schema != schemaVersion || !validToken(b.TransferID) || !validToken(b.SourceDatabase) || b.SourceDatabase == s.id || !validToken(b.Session.ID) || b.Repository == "" || len(b.Repository) > 4096 || len(b.Tables) != len(transferTables) {
+	if !validHash(b.SourceFingerprint) || !validHash(b.ReleaseHash) || !validToken(b.TransferID) || !validToken(b.SourceDatabase) || b.SourceDatabase == s.id || !validToken(b.Session.ID) || b.Repository == "" || len(b.Repository) > 4096 || len(b.Tables) != len(transferTables) {
 		return result, failure("invalid_input", "invalid Session transfer snapshot")
 	}
 
@@ -455,11 +457,6 @@ func (s *Store) ImportTransfer(ctx context.Context, token string, r TransferImpo
 	}
 
 	for i, spec := range transferTables {
-		table := b.Tables[i]
-		if table.Name != spec.name {
-			return result, failure("invalid_input", "transfer tables do not match this schema")
-		}
-
 		columns, _, err := transferRows(ctx, tx, spec, b.Session.ID)
 		if err != nil {
 			return result, storageError(err)
@@ -467,12 +464,15 @@ func (s *Store) ImportTransfer(ctx context.Context, token string, r TransferImpo
 
 		marks := strings.TrimSuffix(strings.Repeat("?,", len(columns)), ",")
 		query := "INSERT INTO " + spec.name + "(" + strings.Join(columns, ",") + ") VALUES(" + marks + ")"
-		for _, row := range table.Rows {
-			if len(row) != len(columns) {
-				return result, failure("invalid_input", "transfer row does not match schema")
+		// validateTransferSnapshot checked the table names and row widths.
+		for _, row := range b.Tables[i].Rows {
+			values := append([]any(nil), row...)
+			if spec.name == "agents" {
+				if err = portableAgentRow(columns, values, r.Machine); err != nil {
+					return result, err
+				}
 			}
 
-			values := append([]any(nil), row...)
 			for j, col := range columns {
 				if (spec.name == "mail_mentions" && col == "notice_state" || spec.name == "mail_acks" && col == "reminder_state") && values[j] == "submitting" {
 					values[j] = "uncertain"
@@ -484,41 +484,6 @@ func (s *Store) ImportTransfer(ctx context.Context, token string, r TransferImpo
 
 				if col == "sequence" && (spec.name == "lifecycle_history" || spec.name == "task_history" || spec.name == "graph_history") {
 					values[j] = nil
-				}
-
-				if spec.name == "agents" {
-					switch col {
-					case "binding":
-						if values[j] == nil {
-							values[j] = "{}"
-						}
-
-						if encoded, ok := values[j].(string); ok {
-							var binding RuntimeBinding
-							if json.Unmarshal([]byte(encoded), &binding) != nil {
-								return result, failure("invalid_input", "invalid runtime binding in transfer")
-							}
-
-							if binding.Machine == "" {
-								binding.Machine = r.Machine
-							}
-
-							binding = RuntimeBinding{Machine: binding.Machine}
-
-							encoded, err := json.Marshal(binding)
-							if err != nil {
-								return result, storageError(err)
-							}
-
-							values[j] = string(encoded)
-						}
-					case "runtime_id":
-						values[j] = nil
-					case "runtime_state":
-						values[j] = "unknown"
-					case "observed_at":
-						values[j] = ""
-					}
 				}
 
 				if number, ok := values[j].(json.Number); ok {

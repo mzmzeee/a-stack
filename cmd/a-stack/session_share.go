@@ -381,7 +381,7 @@ func sharingCommand(ctx context.Context, command string, args []string, state, c
 			return e
 		}
 
-		request := stack.TransferImportRequest{Bundle: journal.Bundle, AgentHashes: hashes, Machine: host, LocalRuntime: command == "session unshare"}
+		request := stack.TransferImportRequest{Bundle: journal.Bundle, AgentHashes: hashes, Machine: host}
 		if command == "session unshare" {
 			request.WorkspacePath = folder
 		}

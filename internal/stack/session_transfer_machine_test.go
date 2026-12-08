@@ -17,7 +17,7 @@ func TestTransferKeepsMachineLabelWithoutRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err = dest.service.Store.ImportTransfer(ctx, dest.operator.Token, TransferImportRequest{Bundle: b, AgentHashes: transferHashes(t, source, 0), Machine: "this-laptop", LocalRuntime: true}); err != nil {
+	if _, err = dest.service.Store.ImportTransfer(ctx, dest.operator.Token, TransferImportRequest{Bundle: b, AgentHashes: transferHashes(t, source, 0), Machine: "this-laptop"}); err != nil {
 		t.Fatal(err)
 	}
 

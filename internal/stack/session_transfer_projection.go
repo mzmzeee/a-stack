@@ -10,6 +10,40 @@ const transferFormat = 2
 
 // The portable snapshot contains no runtime routes. Its digest also fences the
 // source-only delivery state so a claim or hold cannot race the seal.
+// portableAgentRow removes the machine-local runtime route from a row of
+// agents: the binding keeps only its machine, or machine when it names none.
+func portableAgentRow(columns []string, row []any, machine string) error {
+	for j, col := range columns {
+		switch col {
+		case "binding":
+			encoded, _ := row[j].(string)
+			if encoded == "" {
+				encoded = "{}"
+			}
+
+			var binding RuntimeBinding
+			if json.Unmarshal([]byte(encoded), &binding) != nil {
+				return failure("invalid_input", "invalid runtime binding in transfer")
+			}
+
+			if binding.Machine == "" {
+				binding.Machine = machine
+			}
+
+			value, _ := json.Marshal(RuntimeBinding{Machine: binding.Machine})
+			row[j] = string(value)
+		case "runtime_id":
+			row[j] = nil
+		case "runtime_state":
+			row[j] = "unknown"
+		case "observed_at":
+			row[j] = ""
+		}
+	}
+
+	return nil
+}
+
 func transferProjection(ctx context.Context, tx *sql.Tx, session string) ([]TransferTable, string, error) {
 	portable := []TransferTable{}
 	full := []TransferTable{}
@@ -25,32 +59,8 @@ func transferProjection(ctx context.Context, tx *sql.Tx, session string) ([]Tran
 			copyRows = make([][]any, len(rows))
 			for i, row := range rows {
 				copyRows[i] = append([]any(nil), row...)
-			}
-
-			for _, row := range copyRows {
-				for j, col := range columns {
-					switch col {
-					case "binding":
-						var binding RuntimeBinding
-
-						encoded, _ := row[j].(string)
-						if encoded == "" {
-							encoded = "{}"
-						}
-
-						if err = json.Unmarshal([]byte(encoded), &binding); err != nil {
-							return nil, "", err
-						}
-
-						value, _ := json.Marshal(RuntimeBinding{Machine: binding.Machine})
-						row[j] = string(value)
-					case "runtime_id":
-						row[j] = nil
-					case "runtime_state":
-						row[j] = "unknown"
-					case "observed_at":
-						row[j] = ""
-					}
+				if err = portableAgentRow(columns, copyRows[i], ""); err != nil {
+					return nil, "", err
 				}
 			}
 		}
