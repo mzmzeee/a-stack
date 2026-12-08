@@ -28,6 +28,82 @@ func harnessFlags(harness string) hookFlags { return hookFlags{selected: []strin
 // selects reports whether the flags select harness.
 func (f hookFlags) selects(harness string) bool { return slices.Contains(f.selected, harness) }
 
+// hookSettings returns the settings files to change: Claude Code's
+// settings.json (settings.local.json in a project, so it is not committed),
+// Codex's hooks.json, and with --pi or --opencode the hook list of the Pi
+// extension or the OpenCode plugin.
+func hookSettings(f hookFlags, project bool) (map[string]string, error) {
+	files := map[string]string{}
+	both := len(f.selected) == 0
+	if project {
+		if f.selects("pi") {
+			return nil, invalid("--pi has no --project: Pi loads a project's extensions only in a trusted project, and the hook list would put a credential path in it; install the Pi hooks without --project")
+		}
+
+		if f.selects("opencode") {
+			return nil, invalid("--opencode has no --project: the hook list would put a credential path in the project's .opencode folder; install the OpenCode hooks without --project")
+		}
+
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, invalid("cannot read the current folder")
+		}
+
+		for _, harness := range harnesses {
+			if file, ok := projectHookSettings(dir, harness); ok && (both || f.selects(harness)) {
+				files[harness] = file
+			}
+		}
+
+		return files, nil
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, invalid("cannot find home directory")
+	}
+
+	config := filepath.Join(home, ".config") // OpenCode's, also on macOS and Windows
+	if v := os.Getenv("XDG_CONFIG_HOME"); v != "" && f.selects("opencode") {
+		if !filepath.IsAbs(v) {
+			return nil, invalid("XDG_CONFIG_HOME must be absolute")
+		}
+
+		config = v
+	}
+
+	for _, h := range []struct {
+		harness, variable, dir, name string
+		on                           bool
+	}{
+		{"claude", "CLAUDE_CONFIG_DIR", ".claude", "settings.json", both || f.selects("claude")},
+		{"codex", "CODEX_HOME", ".codex", "hooks.json", both || f.selects("codex")},
+		{"pi", "PI_CODING_AGENT_DIR", filepath.Join(".pi", "agent"), "a-stack-hooks.json", f.selects("pi")},
+		{"opencode", "OPENCODE_CONFIG_DIR", filepath.Join(config, "opencode"), "a-stack-hooks.json", f.selects("opencode")},
+	} {
+		if !h.on {
+			continue
+		}
+
+		dir := h.dir
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(home, dir)
+		}
+
+		if v := os.Getenv(h.variable); v != "" {
+			if !filepath.IsAbs(v) {
+				return nil, invalid(h.variable + " must be absolute")
+			}
+
+			dir = v
+		}
+
+		files[h.harness] = filepath.Join(dir, h.name)
+	}
+
+	return files, nil
+}
+
 // shimsSupported is false on Windows, where the shims cannot run their
 // hooks: both start each hook command with /bin/sh.
 var shimsSupported = runtime.GOOS != "windows"

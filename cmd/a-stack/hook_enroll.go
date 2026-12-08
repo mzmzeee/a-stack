@@ -214,6 +214,7 @@ func (f hookFlags) oneHarness() (string, error) {
 // a generic harness marker never enrolls a hook event.
 func (f *hookFlags) detectNativeSession() error {
 	variables := map[string]string{"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID", "pi": "PI_SESSION_ID", "opencode": "OPENCODE_SESSION_ID"}
+
 	if len(f.selected) > 1 {
 		return invalid("choose exactly one harness to enroll")
 	}

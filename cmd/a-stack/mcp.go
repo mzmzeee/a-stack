@@ -277,6 +277,7 @@ func (s *mcpServer) call(ctx context.Context, params map[string]json.RawMessage,
 	}
 
 	data, err := mcpCall(ctx, s.client, s.ref, *tool, params["arguments"], s.cursorFile, deliver)
+
 	if sent {
 		return sendErr // a cursor save that fails after the reply only replays mail
 	}
