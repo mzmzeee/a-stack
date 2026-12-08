@@ -93,6 +93,7 @@ func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
 		if c == "hook enroll" && strings.Contains(text, "default: Claude Code and Codex") {
 			t.Fatalf("hook enroll help names the install default:\n%s", text)
 		}
+
 		// An Agent credential file names the Workspace and the Session.
 		// --name names an Agent or a Session, never "Session or Agent".
 		if !strings.Contains(text, "\nUsage: a-stack "+c+" ") || strings.Contains(text, " VALUE") || strings.Contains(text, "Workspace ID (required)") || strings.Contains(text, "Session ID (required)") || strings.Contains(text, "Session or Agent name") {
