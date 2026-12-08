@@ -211,7 +211,7 @@ type urgentHookCursor struct {
 
 // Called under the same lock as the normal scan, but never its throttle.
 func hookUrgentNudge(ctx context.Context, client *stack.Client, id hookIdentity, file string) string {
-	identity := fmt.Sprintf("%x", sha256.Sum256([]byte(client.Discovery.DatabaseID+"\n"+id.ref.WorkspaceID+"\n"+id.ref.SessionID+"\n"+client.Credential.Token)))
+	identity := mailCursorIdentity(client, id.ref)
 
 	cursor := urgentHookCursor{Identity: identity, Positions: map[string]stack.UrgentMailPosition{}}
 	f, err := stack.Open(file)

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,15 +19,7 @@ import (
 
 var mailCommands = []string{"mail ack", "mail send", "mail reply", "mail recipients", "mail read", "mail check", "mail wait"}
 
-func isMailCommand(command string) bool {
-	for _, c := range mailCommands {
-		if c == command {
-			return true
-		}
-	}
-
-	return false
-}
+func isMailCommand(command string) bool { return slices.Contains(mailCommands, command) }
 
 type mailFlags struct {
 	timeout                                time.Duration

@@ -703,17 +703,20 @@ func (h *hookInstall) command(ctx context.Context) (string, error) {
 	// The service is asked only when the flags and the file leave a gap.
 	var client *stack.Client
 	connect := func() error {
-		if client == nil {
-			state := id.state
-			if state == "" {
-				state, err = stack.DefaultStateDir()
-				if err != nil {
-					return err
-				}
-			}
-
-			client, err = stack.NewClient(state, id.credential, stack.AgentCapability)
+		if client != nil {
+			return nil
 		}
+
+		state := id.state
+		if state == "" {
+			var err error
+			if state, err = stack.DefaultStateDir(); err != nil {
+				return err
+			}
+		}
+
+		c, err := stack.NewClient(state, id.credential, stack.AgentCapability)
+		client = c
 
 		return err
 	}

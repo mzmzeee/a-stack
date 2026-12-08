@@ -417,6 +417,7 @@ func TestRegressionScenarios(t *testing.T) {
 				}
 
 				file := ts.MkAbs(args[0])
+
 				data := ts.ReadFile(file)
 				for _, harness := range harnesses {
 					data = strings.ReplaceAll(data, " --harness "+harness, "")

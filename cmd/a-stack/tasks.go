@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -15,15 +16,7 @@ import (
 
 var taskCommands = []string{"task claim", "task unclaim", "task claims", "task create", "task list", "task show", "task edit", "task assign", "task unassign", "task status", "task reopen", "task archive", "task unarchive", "task report", "task history", "task assignees", "task references", "task dependencies", "task handoff", "task attention set", "task attention resolve", "task reference add", "task reference remove", "dependency add", "dependency remove", "dependency history", "session snapshot", "session page", "answer"}
 
-func isTaskCommand(command string) bool {
-	for _, c := range taskCommands {
-		if c == command {
-			return true
-		}
-	}
-
-	return false
-}
+func isTaskCommand(command string) bool { return slices.Contains(taskCommands, command) }
 
 type taskFlags struct {
 	task, title, description, ticket, report, progress, reason, summary, question, questionID, text, note, location, referenceRevision, reference, from, to, body, bodyFile, pageKind string
