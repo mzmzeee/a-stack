@@ -317,123 +317,97 @@ func schtasksCommand(command, name, state string, data map[string]any) ([]string
 }
 
 func schtasksInstall(name, state, log string, data map[string]any) ([]string, error) {
-	exe, err := serviceBinary()
-	if err != nil {
-		return nil, err
-	}
-
-	account, err := taskUser()
-	if err != nil {
-		return nil, &stack.Error{Code: "integration_unavailable", Message: "cannot find the current user"}
-	}
-
-	content, err := renderTask(account, exe, state)
-	if err != nil {
-		return nil, err
-	}
-
+	// An installed task that does not run now owns no state directory.
 	old, installed := queryTask(name)
-	// Only one service can own a state directory, as with systemd. An
-	// installed task that does not run now owns nothing.
 	running := taskRunning(name)
-	if !running {
-		if _, _, err := health(state); err == nil {
-			return nil, &stack.Error{Code: "conflict", Message: "a-stack serve already runs for " + state + " outside Task Scheduler; press Ctrl-C in its terminal first, then run a-stack service install again"}
-		}
-	}
 
-	if err := configureServiceShare(state, data); err != nil {
-		return nil, err
-	}
+	return installService(managedService{
+		manager: "Task Scheduler", unit: "the task " + name, kind: "task", running: running, stale: running,
+		logs:    "schtasks /Query /TN " + name + " /V /FO LIST and " + log,
+		again:   "It starts when you log in, and again within a minute after it stops.",
+		restart: stack.ServiceCommand("restart"),
+		render: func(exe string) (string, error) {
+			account, err := taskUser()
+			if err != nil {
+				return "", &stack.Error{Code: "integration_unavailable", Message: "cannot find the current user"}
+			}
 
-	status := "created"
-	if installed {
-		status = "updated"
-		// Replace old direct actions too: they may have the right paths but
-		// still expand a literal %VAR% when the task runs.
-		safePaths := !strings.ContainsAny(exe+state, "%") || strings.Contains(old, encodedTaskArguments(exe, "serve --state-dir "+windowsArg(state)))
-		if binary, dir, enabled := taskCommand(old); binary == exe && dir == state && enabled && safePaths {
-			status = "unchanged"
-		}
-	}
+			return renderTask(account, exe, state)
+		},
+		write: func(exe, content string) (string, string, error) {
+			status := "created"
+			if installed {
+				status = "updated"
+				// Replace old direct actions too: they may have the right paths but
+				// still expand a literal %VAR% when the task runs.
+				safePaths := !strings.ContainsAny(exe+state, "%") || strings.Contains(old, encodedTaskArguments(exe, "serve --state-dir "+windowsArg(state)))
+				if binary, dir, enabled := taskCommand(old); binary == exe && dir == state && enabled && safePaths {
+					status = "unchanged"
+				}
+			}
 
-	if status != "unchanged" {
-		f, err := os.CreateTemp("", "a-stack-task-*.xml")
-		if err != nil {
-			return nil, &stack.Error{Code: "storage_unavailable", Message: "cannot write the task file: " + err.Error()}
-		}
-		defer os.Remove(f.Name())
+			line := map[string]string{"created": "Created", "updated": "Updated", "unchanged": "Kept"}[status] + " the Task Scheduler task " + name + map[string]string{"created": ".", "updated": "; it differed from the task of this a-stack.", "unchanged": "; it is up to date."}[status]
+			if status == "unchanged" {
+				return status, line, nil
+			}
 
-		_, err = f.Write(utf16File(content))
-		if closeErr := f.Close(); err == nil {
-			err = closeErr
-		}
+			return status, line, createTask(name, content)
+		},
+		start: func(status string) error {
+			if running {
+				return nil
+			}
 
-		if err != nil {
-			return nil, &stack.Error{Code: "storage_unavailable", Message: "cannot write the task file: " + err.Error()}
-		}
+			out, err := schtasks("/Run", "/TN", name)
+			if err == nil {
+				return nil
+			}
 
-		if out, err := schtasks("/Create", "/XML", f.Name(), "/TN", name, "/F"); err != nil {
-			return nil, schtasksFailed("/Create /TN "+name, out)
-		}
-	}
-
-	if !running {
-		if out, err := schtasks("/Run", "/TN", name); err != nil {
-			// A new task that cannot run goes again, so that the failed
-			// install leaves nothing behind.
 			if status == "created" {
 				_, _ = schtasks("/Delete", "/TN", name, "/F")
 			}
 
-			return nil, schtasksFailed("/Run /TN "+name, out)
-		}
-	}
+			return schtasksFailed("/Run /TN "+name, out)
+		},
+	}, state, data)
+}
 
-	data["unit_file_status"], data["binary"], data["state_dir"] = status, exe, state
-
-	lines := []string{
-		map[string]string{"created": "Created", "updated": "Updated", "unchanged": "Kept"}[status] + " the Task Scheduler task " + name + map[string]string{"created": ".", "updated": "; it differed from the task of this a-stack.", "unchanged": "; it is up to date."}[status],
-		"It runs " + exe + " serve --state-dir " + state + ".",
-	}
-	url, err := waitForService(state)
+// createTask creates or replaces the task name from its XML.
+func createTask(name, content string) error {
+	f, err := os.CreateTemp("", "a-stack-task-*.xml")
 	if err != nil {
-		return nil, &stack.Error{Code: "integration_unavailable", Message: "Task Scheduler started the task " + name + ", but the service does not answer; see schtasks /Query /TN " + name + " /V /FO LIST and " + log, Retryable: true}
+		return &stack.Error{Code: "storage_unavailable", Message: "cannot write the task file: " + err.Error()}
+	}
+	defer os.Remove(f.Name())
+
+	_, err = f.Write(utf16File(content))
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
 
-	data["url"] = url
-	lines = append(lines, "Task Scheduler runs a-stack at "+url+". It starts when you log in, and again within a minute after it stops.")
-	if status == "updated" && running {
-		hint := "The running service still uses the old task. To use the new one, run: " + stack.ServiceCommand("restart")
-		data["restart_hint"] = hint
-		lines = append(lines, hint)
+	if err != nil {
+		return &stack.Error{Code: "storage_unavailable", Message: "cannot write the task file: " + err.Error()}
 	}
 
-	return lines, nil
+	if out, err := schtasks("/Create", "/XML", f.Name(), "/TN", name, "/F"); err != nil {
+		return schtasksFailed("/Create /TN "+name, out)
+	}
+
+	return nil
 }
 
 func schtasksStatus(name, state, log string, data map[string]any) []string {
 	content, installed := queryTask(name)
 	data["installed"] = installed
 
-	column := func(label, text string) string { return fmt.Sprintf("%-11s%s", label, text) }
-	lines := []string{column("Task:", name)}
-	if !installed {
-		lines[0] = column("Task:", "not installed; run a-stack service install")
-	} else {
+	lines := []string{definitionStatus("Task:", name, "", installed, data)}
+	if installed {
 		binary, dir, enabled := taskCommand(content)
-		data["binary"], data["state_dir"], data["enabled"] = binary, dir, enabled
-		if _, err := os.Stat(binary); err != nil {
-			binary += " (missing)"
-		}
-
-		lines = append(lines, column("Enabled:", fmt.Sprint(enabled)), column("Binary:", binary), column("State dir:", dir))
-		if dir != state {
-			lines = append(lines, column("", "The CLI uses "+state+"; run a-stack service install to use it in the task too."))
-		}
+		data["enabled"] = enabled
+		lines = append(append(lines, statusColumn("Enabled:", fmt.Sprint(enabled))), commandStatus(binary, dir, state, "task", data)...)
 	}
 
-	lines = append(lines, column("Log:", log))
+	lines = append(lines, statusColumn("Log:", log))
 
 	return append(lines, healthLine(state, data))
 }

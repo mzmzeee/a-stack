@@ -349,33 +349,100 @@ func serviceBinary() (string, error) {
 	return exe, nil
 }
 
-// installFile writes content to file unless it is there already, and says
-// whether it was created, updated or unchanged.
-func installFile(file, content string) (string, error) {
-	old, err := os.ReadFile(file)
-	status := "unchanged"
-	if os.IsNotExist(err) {
-		status = "created"
-	} else if err != nil {
-		return "", &stack.Error{Code: "storage_unavailable", Message: "cannot read " + file}
-	} else if string(old) != content {
-		status = "updated"
+// managedService is what service install needs from systemd, launchd or
+// Task Scheduler; installService runs the steps they share.
+type managedService struct {
+	manager string   // systemd, launchd or Task Scheduler
+	unit    string   // the unit, agent or task, as errors name it
+	kind    string   // unit, plist or task
+	logs    string   // where to look when the service does not answer
+	again   string   // when the manager starts the service again
+	restart string   // the command that applies a changed definition
+	running bool     // the manager runs a serve now
+	stale   bool     // a running service keeps an older definition until restarted
+	notes   []string // lines after the command
+	render  func(exe string) (string, error)
+	// write installs the definition and returns created, updated or
+	// unchanged, with a line that says so.
+	write func(exe, content string) (status, line string, err error)
+	// start runs the service unless it runs. When the manager does not take
+	// a new definition, start removes it again, so that the failed install
+	// leaves nothing behind.
+	start func(status string) error
+}
+
+func installService(m managedService, state string, data map[string]any) ([]string, error) {
+	exe, err := serviceBinary()
+	if err != nil {
+		return nil, err
 	}
 
-	if status != "unchanged" {
-		if err = writeFileAtomic(file, content); err != nil {
-			return "", &stack.Error{Code: "storage_unavailable", Message: "cannot write " + file + ": " + err.Error()}
+	content, err := m.render(exe)
+	if err != nil {
+		return nil, err
+	}
+
+	// Only one service can own a state directory. A serve that the manager
+	// does not run would make the managed one fail with exit code 3, so it
+	// must stop first.
+	if !m.running {
+		if _, _, err := health(state); err == nil {
+			return nil, &stack.Error{Code: "conflict", Message: "a-stack serve already runs for " + state + " outside " + m.manager + "; press Ctrl-C in its terminal first, then run a-stack service install again"}
 		}
 	}
 
-	return status, nil
+	if err := configureServiceShare(state, data); err != nil {
+		return nil, err
+	}
+
+	status, line, err := m.write(exe, content)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := m.start(status); err != nil {
+		return nil, err
+	}
+
+	data["unit_file_status"], data["binary"], data["state_dir"] = status, exe, state
+	lines := append([]string{line, "It runs " + exe + " serve --state-dir " + state + "."}, m.notes...)
+
+	url, err := waitForService(state)
+	if err != nil {
+		return nil, &stack.Error{Code: "integration_unavailable", Message: m.manager + " started " + m.unit + ", but the service does not answer; see " + m.logs, Retryable: true}
+	}
+
+	data["url"] = url
+	lines = append(lines, m.manager+" runs a-stack at "+url+". "+m.again)
+	if status == "updated" && m.stale {
+		hint := "The running service still uses the old " + m.kind + ". To use the new one, run: " + m.restart
+		data["restart_hint"] = hint
+		lines = append(lines, hint)
+	}
+
+	return lines, nil
 }
 
-// installedLines describe the file and the command of an installed service.
-func installedLines(status, kind, file, exe, state string) []string {
-	return []string{
-		map[string]string{"created": "Wrote ", "updated": "Updated ", "unchanged": "Kept "}[status] + file + map[string]string{"created": ".", "updated": "; it differed from the " + kind + " of this a-stack.", "unchanged": "; it is up to date."}[status],
-		"It runs " + exe + " serve --state-dir " + state + ".",
+// writeServiceFile is the write step of a definition in file.
+func writeServiceFile(file, kind string) func(exe, content string) (status, line string, err error) {
+	return func(_, content string) (string, string, error) {
+		old, err := os.ReadFile(file)
+		status := "unchanged"
+		if os.IsNotExist(err) {
+			status = "created"
+		} else if err != nil {
+			return "", "", &stack.Error{Code: "storage_unavailable", Message: "cannot read " + file}
+		} else if string(old) != content {
+			status = "updated"
+		}
+
+		if status != "unchanged" {
+			if err = writeFileAtomic(file, content); err != nil {
+				return "", "", &stack.Error{Code: "storage_unavailable", Message: "cannot write " + file + ": " + err.Error()}
+			}
+		}
+
+		return status, map[string]string{"created": "Wrote ", "updated": "Updated ", "unchanged": "Kept "}[status] + file + map[string]string{"created": ".", "updated": "; it differed from the " + kind + " of this a-stack.", "unchanged": "; it is up to date."}[status], nil
 	}
 }
 
@@ -389,72 +456,42 @@ func waitForService(state string) (url string, err error) {
 }
 
 func serviceInstall(unit, file, state, home string, data map[string]any) ([]string, error) {
-	exe, err := serviceBinary()
-	if err != nil {
-		return nil, err
+	_, err := systemctl("is-active", "--quiet", unit)
+	m := managedService{
+		manager: "systemd", unit: unit + ".service", kind: "unit", running: err == nil, stale: err == nil,
+		logs:    "systemctl --user status " + unit + " and journalctl --user -u " + unit,
+		again:   "It starts again after a crash and when you log in.",
+		restart: "systemctl --user restart " + unit,
+		render:  func(exe string) (string, error) { return renderUnit(exe, state, home) },
+		write:   writeServiceFile(file, "unit"),
+		start: func(status string) error {
+			undo := func(err error) error {
+				if status == "created" {
+					_, _ = systemctl("disable", unit)
+					os.Remove(file)
+					_, _ = systemctl("daemon-reload")
+				}
+
+				return err
+			}
+			if out, err := systemctl("daemon-reload"); err != nil {
+				return undo(systemdFailed("daemon-reload", out))
+			}
+
+			if out, err := systemctl("enable", "--now", unit); err != nil {
+				return undo(systemdFailed("enable --now "+unit, out))
+			}
+
+			return nil
+		},
 	}
-
-	content, err := renderUnit(exe, state, home)
-	if err != nil {
-		return nil, err
-	}
-
-	// Only one service can own a state directory. A foreground serve would
-	// make the unit fail with exit code 3, so it must stop first.
-	_, err = systemctl("is-active", "--quiet", unit)
-	wasActive := err == nil
-	if !wasActive {
-		if _, _, err := health(state); err == nil {
-			return nil, &stack.Error{Code: "conflict", Message: "a-stack serve already runs for " + state + " outside systemd; press Ctrl-C in its terminal first, then run a-stack service install again"}
-		}
-	}
-
-	if err := configureServiceShare(state, data); err != nil {
-		return nil, err
-	}
-
-	status, err := installFile(file, content)
-	if err != nil {
-		return nil, err
-	}
-
-	// When systemd does not take a new unit, remove it again, so that the
-	// failed install leaves nothing behind.
-	undo := func(err error) error {
-		if status == "created" {
-			_, _ = systemctl("disable", unit)
-			os.Remove(file)
-			_, _ = systemctl("daemon-reload")
-		}
-
-		return err
-	}
-	if out, err := systemctl("daemon-reload"); err != nil {
-		return nil, undo(systemdFailed("daemon-reload", out))
-	}
-
-	if out, err := systemctl("enable", "--now", unit); err != nil {
-		return nil, undo(systemdFailed("enable --now "+unit, out))
-	}
-
-	data["unit_file_status"], data["binary"], data["state_dir"] = status, exe, state
-
-	lines := installedLines(status, "unit", file, exe, state)
 	if _, err := os.Stat(file + ".d"); err == nil {
-		lines = append(lines, "The drop-ins in "+file+".d also apply; check that they do not change ExecStart.")
+		m.notes = []string{"The drop-ins in " + file + ".d also apply; check that they do not change ExecStart."}
 	}
 
-	url, err := waitForService(state)
+	lines, err := installService(m, state, data)
 	if err != nil {
-		return nil, &stack.Error{Code: "integration_unavailable", Message: "systemd started " + unit + ".service, but the service does not answer; see systemctl --user status " + unit + " and journalctl --user -u " + unit, Retryable: true}
-	}
-
-	data["url"] = url
-	lines = append(lines, "systemd runs a-stack at "+url+". It starts again after a crash and when you log in.")
-	if status == "updated" && wasActive {
-		hint := "The running service still uses the old unit. To use the new one, run: systemctl --user restart " + unit
-		data["restart_hint"] = hint
-		lines = append(lines, hint)
+		return nil, err
 	}
 
 	value, name := linger()
@@ -582,31 +619,14 @@ func serviceStatus(unit, file, state, home string, data map[string]any) []string
 	value, name := linger()
 	data["installed"], data["enabled"], data["active"], data["linger"] = installed, enabled, active, value
 
-	column := func(label, text string) string { return fmt.Sprintf("%-11s%s", label, text) }
-	lines := []string{column("Unit file:", file)}
-	if loaded != "" {
-		data["loaded_unit_file"] = loaded
-		lines[0] = column("Unit file:", loaded+" (a-stack service install would write "+file+")")
-	} else if !installed {
-		lines[0] = column("Unit file:", "not installed; run a-stack service install")
-	}
-
-	lines = append(lines, column("Enabled:", enabled), column("Active:", active))
+	lines := []string{definitionStatus("Unit file:", file, loaded, installed, data), statusColumn("Enabled:", enabled), statusColumn("Active:", active)}
 	if installed || loaded != "" {
 		binary, dir := unitCommand(string(content), home)
-		data["binary"], data["state_dir"] = binary, dir
-		if _, err := os.Stat(binary); err != nil {
-			binary += " (missing)"
-		}
 
-		lines = append(lines, column("Binary:", binary), column("State dir:", dir))
-		if dir != state {
-			lines = append(lines, column("", "The CLI uses "+state+"; run a-stack service install to use it in the unit too."))
-		}
-
+		lines = append(lines, commandStatus(binary, dir, state, "unit", data)...)
 		if _, err := os.Stat(file + ".d"); err == nil {
 			data["drop_ins"] = file + ".d"
-			lines = append(lines, column("Drop-ins:", file+".d"))
+			lines = append(lines, statusColumn("Drop-ins:", file+".d"))
 		}
 	}
 
@@ -614,9 +634,41 @@ func serviceStatus(unit, file, state, home string, data map[string]any) []string
 		value += "; " + lingerHint(name)
 	}
 
-	lines = append(lines, column("Linger:", value))
+	lines = append(lines, statusColumn("Linger:", value))
 
 	return append(lines, healthLine(state, data))
+}
+
+// statusColumn is one line of service status.
+func statusColumn(label, text string) string { return fmt.Sprintf("%-11s%s", label, text) }
+
+// definitionStatus is the first line of service status: the unit file, plist
+// or task that install writes, or another one that the manager loaded.
+func definitionStatus(label, path, loaded string, installed bool, data map[string]any) string {
+	switch {
+	case loaded != "":
+		data["loaded_unit_file"] = loaded
+		return statusColumn(label, loaded+" (a-stack service install would write "+path+")")
+	case !installed:
+		return statusColumn(label, "not installed; run a-stack service install")
+	}
+
+	return statusColumn(label, path)
+}
+
+// commandStatus is the binary and the state directory that the manager runs.
+func commandStatus(binary, dir, state, kind string, data map[string]any) []string {
+	data["binary"], data["state_dir"] = binary, dir
+	if _, err := os.Stat(binary); err != nil {
+		binary += " (missing)"
+	}
+
+	lines := []string{statusColumn("Binary:", binary), statusColumn("State dir:", dir)}
+	if dir != state {
+		lines = append(lines, statusColumn("", "The CLI uses "+state+"; run a-stack service install to use it in the "+kind+" too."))
+	}
+
+	return lines
 }
 
 // healthLine is the status line of a-stack health for state.
@@ -629,10 +681,10 @@ func healthLine(state string, data map[string]any) string {
 		}
 
 		data["health"] = map[string]any{"error": e}
-		return fmt.Sprintf("%-11s%s", "Health:", e.Message)
+		return statusColumn("Health:", e.Message)
 	}
 
 	data["health"] = map[string]any{"data": h, "url": url}
 
-	return fmt.Sprintf("%-11sa-stack %s answers at %s", "Health:", h.Version, url)
+	return statusColumn("Health:", "a-stack "+h.Version+" answers at "+url)
 }

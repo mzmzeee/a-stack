@@ -205,77 +205,38 @@ func launchdCommand(command, label, file, state, home string, data map[string]an
 }
 
 func launchdInstall(label, target, file, state, log string, data map[string]any) ([]string, error) {
-	exe, err := serviceBinary()
-	if err != nil {
-		return nil, err
-	}
-
-	content, err := renderPlist(label, exe, state, log)
-	if err != nil {
-		return nil, err
-	}
-
-	// Only one service can own a state directory, as with systemd. A loaded
-	// agent that launchd does not run now owns nothing.
+	// A loaded agent that launchd does not run now owns no state directory.
 	active := launchdState(label)
 	loaded := active != ""
-	if active != "running" {
-		if _, _, err := health(state); err == nil {
-			return nil, &stack.Error{Code: "conflict", Message: "a-stack serve already runs for " + state + " outside launchd; press Ctrl-C in its terminal first, then run a-stack service install again"}
-		}
-	}
 
-	if err := configureServiceShare(state, data); err != nil {
-		return nil, err
-	}
+	return installService(managedService{
+		manager: "launchd", unit: label, kind: "plist", running: active == "running", stale: loaded,
+		logs:    "launchctl print " + target + " and " + log,
+		again:   "It starts again after a failure and when you log in.",
+		restart: "launchctl bootout " + target + " && launchctl bootstrap " + launchdDomain() + " " + file,
+		render:  func(exe string) (string, error) { return renderPlist(label, exe, state, log) },
+		write:   writeServiceFile(file, "plist"),
+		start: func(status string) error {
+			var err error
+			if loaded {
+				// Start it if it stopped; a running agent stays as it is.
+				if out, kickErr := launchctl("kickstart", target); kickErr != nil {
+					err = launchdFailed("kickstart "+target, out)
+				}
+			} else if out, enableErr := launchctl("enable", target); enableErr != nil {
+				// enable undoes an earlier launchctl disable, which blocks bootstrap.
+				err = launchdFailed("enable "+target, out)
+			} else if out, bootErr := launchctl("bootstrap", launchdDomain(), file); bootErr != nil {
+				err = launchdFailed("bootstrap "+launchdDomain()+" "+file, out)
+			}
 
-	status, err := installFile(file, content)
-	if err != nil {
-		return nil, err
-	}
+			if err != nil && status == "created" {
+				os.Remove(file)
+			}
 
-	// When launchd does not take a new plist, remove it again, so that the
-	// failed install leaves nothing behind.
-	undo := func(err error) error {
-		if status == "created" {
-			os.Remove(file)
-		}
-
-		return err
-	}
-	if loaded {
-		// Start it if it stopped; a running agent stays as it is.
-		if out, err := launchctl("kickstart", target); err != nil {
-			return nil, undo(launchdFailed("kickstart "+target, out))
-		}
-	} else {
-		// enable undoes an earlier launchctl disable, which blocks bootstrap.
-		if out, err := launchctl("enable", target); err != nil {
-			return nil, undo(launchdFailed("enable "+target, out))
-		}
-
-		if out, err := launchctl("bootstrap", launchdDomain(), file); err != nil {
-			return nil, undo(launchdFailed("bootstrap "+launchdDomain()+" "+file, out))
-		}
-	}
-
-	data["unit_file_status"], data["binary"], data["state_dir"] = status, exe, state
-	lines := installedLines(status, "plist", file, exe, state)
-
-	url, err := waitForService(state)
-	if err != nil {
-		return nil, &stack.Error{Code: "integration_unavailable", Message: "launchd started " + label + ", but the service does not answer; see launchctl print " + target + " and " + log, Retryable: true}
-	}
-
-	data["url"] = url
-	lines = append(lines, "launchd runs a-stack at "+url+". It starts again after a failure and when you log in.")
-	if status == "updated" && loaded {
-		hint := "The running service still uses the old plist. To use the new one, run: launchctl bootout " + target + " && launchctl bootstrap " + launchdDomain() + " " + file
-		data["restart_hint"] = hint
-		lines = append(lines, hint)
-	}
-
-	return lines, nil
+			return err
+		},
+	}, state, data)
 }
 
 func launchdStatus(label, file, state, log string, data map[string]any) []string {
@@ -298,30 +259,13 @@ func launchdStatus(label, file, state, log string, data map[string]any) []string
 		}
 	}
 
-	column := func(label, text string) string { return fmt.Sprintf("%-11s%s", label, text) }
-	lines := []string{column("Plist:", file)}
-	if loaded != "" {
-		data["loaded_unit_file"] = loaded
-		lines[0] = column("Plist:", loaded+" (a-stack service install would write "+file+")")
-	} else if !installed {
-		lines[0] = column("Plist:", "not installed; run a-stack service install")
-	}
-
-	lines = append(lines, column("Active:", active))
+	lines := []string{definitionStatus("Plist:", file, loaded, installed, data), statusColumn("Active:", active)}
 	if installed || loaded != "" {
 		binary, dir := plistCommand(string(content))
-		data["binary"], data["state_dir"] = binary, dir
-		if _, err := os.Stat(binary); err != nil {
-			binary += " (missing)"
-		}
-
-		lines = append(lines, column("Binary:", binary), column("State dir:", dir))
-		if dir != state {
-			lines = append(lines, column("", "The CLI uses "+state+"; run a-stack service install to use it in the plist too."))
-		}
+		lines = append(lines, commandStatus(binary, dir, state, "plist", data)...)
 	}
 
-	lines = append(lines, column("Log:", log))
+	lines = append(lines, statusColumn("Log:", log))
 
 	return append(lines, healthLine(state, data))
 }
