@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/mzmzeee/a-stack/internal/stack"
@@ -91,8 +92,7 @@ func pendingHooks(credential string) []hookPending {
 			continue
 		}
 
-		switch p.Harness {
-		case "claude", "codex", "pi", "opencode":
+		if slices.Contains(harnesses, p.Harness) {
 			pending = append(pending, p)
 		}
 	}
@@ -107,7 +107,7 @@ func pendingHookNotice(credential string, stderr io.Writer) {
 	}
 
 	var flags []string
-	for _, h := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, h := range harnesses {
 		for _, p := range pending {
 			if p.Harness == h {
 				flags = append(flags, "--"+h)
@@ -122,7 +122,7 @@ func pendingHookNotice(credential string, stderr io.Writer) {
 // One Agent uses one native harness; the default installer also installs the
 // unused harness. Enrollment completes migration for this credential/worktree.
 func clearHookPending(id hookIdentity, worktree string) error {
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, harness := range harnesses {
 		file := pendingHookFile(id.credential, worktree, harness)
 		if file == "" {
 			return nil

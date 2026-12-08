@@ -77,7 +77,7 @@ func (h installedHook) forAgent(agent, generation string) bool {
 // use it, so they agree on which hooks are installed. It reads the files in
 // a fixed order, so the first unreadable file is always the one reported.
 func installedHooks(harness string, roots []string) ([]installedHook, error) {
-	settings, err := hookSettings(hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode"}, false)
+	settings, err := hookSettings(harnessFlags(harness), false)
 	if err != nil {
 		return nil, err
 	}
@@ -207,13 +207,13 @@ func hookStatus(ctx context.Context, id hookIdentity, flags hookFlags, machine b
 	}
 
 	rows := []hookStatusRow{}
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
-		selected := map[string]bool{"claude": flags.claude, "codex": flags.codex, "pi": flags.pi, "opencode": flags.opencode}
-		if !all && !selected[harness] {
+	for _, harness := range harnesses {
+		if !all && !flags.selects(harness) {
 			continue
 		}
 
-		f := hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode", nativeSession: flags.nativeSession, nativeAgent: flags.nativeAgent}
+		f := harnessFlags(harness)
+		f.nativeSession, f.nativeAgent = flags.nativeSession, flags.nativeAgent
 		known := f.detectNativeSession() == nil
 
 		hooks, err := installedHooks(harness, roots)

@@ -9,6 +9,19 @@ import (
 	"github.com/mzmzeee/a-stack/internal/stack"
 )
 
+// harnesses are the harnesses a-stack installs hooks for, in report order.
+var harnesses = []string{"claude", "codex", "pi", "opencode"}
+
+// harnessFlags returns flags that select harness alone.
+func harnessFlags(harness string) hookFlags {
+	return hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode"}
+}
+
+// selects reports whether the flags select harness.
+func (f hookFlags) selects(harness string) bool {
+	return map[string]bool{"claude": f.claude, "codex": f.codex, "pi": f.pi, "opencode": f.opencode}[harness]
+}
+
 // harnessHookCommand tags command with its harness. Codex on Windows runs
 // hook commands in PowerShell, which needs the call operator & to run a
 // quoted program path.

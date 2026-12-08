@@ -35,7 +35,7 @@ func TestMailReplyUrgentCLI(t *testing.T) {
 }
 
 func TestUrgentHooksBypassOnlyNormalThrottle(t *testing.T) {
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, harness := range harnesses {
 		t.Run(harness, func(t *testing.T) {
 			f := newTeam(t)
 			home := hookHome(t)

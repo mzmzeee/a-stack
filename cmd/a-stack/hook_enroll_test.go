@@ -291,7 +291,7 @@ func TestHerdrBindEnrollsVerifiedNativeSession(t *testing.T) {
 		t.Skip("fake executable uses /bin/sh")
 	}
 
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, harness := range harnesses {
 		t.Run(harness, func(t *testing.T) {
 			f := newTeam(t)
 			hookHome(t)
@@ -492,7 +492,7 @@ func TestHookInstallExplicitlyEnrollsOnlyOneHarness(t *testing.T) {
 	hookHome(t)
 	t.Chdir(f.project)
 
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, harness := range harnesses {
 		if !shimsSupported && (harness == "pi" || harness == "opencode") {
 			continue
 		}

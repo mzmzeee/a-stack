@@ -12,7 +12,7 @@ import (
 // The released parent discards the child's unknown warnings field. The next
 // explicit Agent command must still explain why the migrated hooks are silent.
 func TestOldUpdaterRetainsEnrollmentDiagnostic(t *testing.T) {
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, harness := range harnesses {
 		t.Run(harness, func(t *testing.T) {
 			f := newTeam(t)
 			hookHome(t)
@@ -24,7 +24,7 @@ func TestOldUpdaterRetainsEnrollmentDiagnostic(t *testing.T) {
 				t.Fatal(errout)
 			}
 
-			flags := hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode"}
+			flags := harnessFlags(harness)
 
 			configs, err := hookSettings(flags, false)
 			if err != nil {

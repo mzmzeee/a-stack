@@ -601,7 +601,7 @@ func (h *hookInstall) run(ctx context.Context) error {
 	}
 
 	done := []string{}
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, harness := range harnesses {
 		file, ok := files[harness]
 		if !ok {
 			continue
@@ -817,7 +817,7 @@ func (h *hookInstall) command(ctx context.Context) (string, error) {
 // for the Agent and credential path that match names. An empty match matches
 // every Agent's hooks in the worktree.
 func isOurs(command, worktree string, match hookIdentity) bool {
-	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+	for _, harness := range harnesses {
 		command = strings.TrimSuffix(command, " --harness "+harness)
 	}
 

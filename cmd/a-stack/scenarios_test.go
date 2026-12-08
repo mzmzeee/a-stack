@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -194,9 +195,7 @@ func TestRegressionScenarios(t *testing.T) {
 					ts.Fatalf("event claude|codex|pi|opencode EVENT CWD SESSION [SUBAGENT]")
 				}
 
-				switch args[0] {
-				case "claude", "codex", "pi", "opencode":
-				default:
+				if !slices.Contains(harnesses, args[0]) {
 					ts.Fatalf("unknown harness")
 				}
 

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/mzmzeee/a-stack/internal/stack"
@@ -118,7 +119,7 @@ func enrollHook(id hookIdentity, harness, session, subagent string, revision int
 		return invalid("a native harness session ID is required")
 	}
 
-	if harness != "claude" && harness != "codex" && harness != "pi" && harness != "opencode" {
+	if !slices.Contains(harnesses, harness) {
 		return invalid("choose exactly one harness to enroll")
 	}
 
@@ -195,8 +196,8 @@ func enrolledHook(id hookIdentity, in hookInput) int64 {
 // oneHarness returns the one harness the flags name.
 func (f hookFlags) oneHarness() (string, error) {
 	names := []string{}
-	for name, on := range map[string]bool{"claude": f.claude, "codex": f.codex, "pi": f.pi, "opencode": f.opencode} {
-		if on {
+	for _, name := range harnesses {
+		if f.selects(name) {
 			names = append(names, name)
 		}
 	}

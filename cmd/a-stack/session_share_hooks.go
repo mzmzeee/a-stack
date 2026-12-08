@@ -18,8 +18,8 @@ type shareHook struct {
 
 func shareHookInventory(worktrees []string) ([]shareHook, error) {
 	files := map[string]string{}
-	for _, flags := range []hookFlags{{claude: true}, {codex: true}, {pi: true}, {opencode: true}} {
-		settings, err := hookSettings(flags, false)
+	for _, harness := range harnesses {
+		settings, err := hookSettings(harnessFlags(harness), false)
 		if err != nil {
 			return nil, err
 		}

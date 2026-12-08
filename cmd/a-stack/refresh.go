@@ -185,7 +185,7 @@ func refreshInstalledFiles(machine bool, stdout io.Writer) error {
 			continue
 		}
 
-		for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
+		for _, harness := range harnesses {
 			file, ok := configs[harness]
 			if !ok {
 				continue
