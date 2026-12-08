@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -21,8 +22,16 @@ func helpOutput(t *testing.T, args ...string) string {
 }
 
 func allCommands() []string {
-	commands := []string{"new", "open", "serve", "health", "version", "storage status", "storage backup", "notifications status", "notifications drain", "skill install", "skill uninstall", "update", "view revoke", "status", "watch", "hook install", "hook uninstall", "hook", "statusline"}
-	return append(append(append(commands, lifecycleCommands...), taskCommands...), mailCommands...)
+	commands := []string{}
+	for _, g := range helpGroups {
+		for _, r := range g.rows {
+			if r.command != "" {
+				commands = append(commands, r.command)
+			}
+		}
+	}
+
+	return commands
 }
 
 func checkWidth(t *testing.T, name, text string) {
@@ -184,6 +193,11 @@ func TestHelpJSONStaysCompatible(t *testing.T) {
 	old = append(append(append(old, lifecycleCommands...), taskCommands...), mailCommands...)
 	if len(help.Data.Commands) != len(old)+28 || strings.Join(help.Data.Commands[:len(old)], ",") != strings.Join(old, ",") || strings.Join(help.Data.Commands[len(old):], ",") != "new,skill install,skill uninstall,update,view revoke,service install,service uninstall,service status,status,watch,hook install,hook uninstall,hook,statusline,herdr bind,herdr focus,completion bash,completion zsh,completion fish,completion powershell,completion install,completion uninstall,mcp,connect,hook enroll,hook status,connect-code,relay" {
 		t.Fatalf("commands changed: %v", help.Data.Commands)
+	}
+
+	// The machine list keeps its order, but names exactly the commands of the help.
+	if listed, all := strings.Join(slices.Sorted(slices.Values(help.Data.Commands)), ","), strings.Join(slices.Sorted(slices.Values(allCommands())), ","); listed != all {
+		t.Fatalf("help --json lists %s, the help has %s", listed, all)
 	}
 
 	added := map[string]bool{"--config": true, "--once": true, "--relay": true, "--timeout": true, "--transfer-id": true, "--destination-stopped": true, "--notices": true, "--urgent": true, "--code": true, "--agent-files": true, "--ack-required": true, "--ack-from": true, "--ack-due": true, "--message": true, "--no-mention-sender": true, "--remote": true, "--share": true, "--harness": true, "--native-session": true, "--native-agent": true, "--shell": true, "--no-restart": true, "--no-refresh": true, "-h": true, "-r": true, "--resume": true, "--version": true, "--project": true, "--refresh": true, "--check": true, "--all": true, "--notify": true, "--notify-text": true, "--claude": true, "--codex": true, "--pi": true, "--opencode": true, "--orchestrator": true, "--no-stop-guard": true, "--no-mail-nudge": true, "--assign": true, "--question-id": true, "--text": true, "--markdown": true, "--output": true, "--include-archived": true}

@@ -103,6 +103,11 @@ func acceptedFlags(command string) string {
 		return " code json help "
 	}
 
+	// relay takes its credentials, state and remotes from its config file.
+	if command == "relay" {
+		return " config once json help "
+	}
+
 	harnessNames := strings.Join(harnesses, " ") // the hook harness flags
 	if command == "version" {
 		return " json help "
@@ -150,8 +155,6 @@ func acceptedFlags(command string) string {
 		allowed += "workspace session agent limit after "
 	case "herdr focus":
 		allowed += "workspace session agent "
-	case "relay":
-		allowed += "config once "
 	case "herdr bind":
 		allowed += "workspace session agent expected-revision operation-id herdr-executable notices relay "
 	case "notifications drain":
@@ -347,35 +350,14 @@ func lifecycleCall(ctx context.Context, client *stack.Client, command string, f 
 // agentName looks up an Agent's name for its new credential file. It returns ""
 // for an unknown ID, which the rebind itself then rejects.
 func agentName(ctx context.Context, client *stack.Client, ref stack.Context, id string) (string, error) {
-	after := ""
-	for {
-		data, err := client.Do(ctx, "POST", "/v1/agent/list", stack.ListRequest{Context: ref, Limit: 100, After: after})
-		if err != nil {
-			return "", err
+	agents, err := listPages[stack.Agent](ctx, client, "/v1/agent/list", ref)
+	for _, agent := range agents {
+		if agent.ID == id {
+			return agent.Name, nil
 		}
-
-		var page struct {
-			Data struct {
-				Items []stack.Agent `json:"items"`
-				Next  string        `json:"next"`
-			} `json:"data"`
-		}
-		if json.Unmarshal(data, &page) != nil {
-			return "", invalid("unexpected agent list response")
-		}
-
-		for _, agent := range page.Data.Items {
-			if agent.ID == id {
-				return agent.Name, nil
-			}
-		}
-
-		if page.Data.Next == "" {
-			return "", nil
-		}
-
-		after = page.Data.Next
 	}
+
+	return "", err
 }
 
 // fillContext takes --workspace and --session from an Agent credential file

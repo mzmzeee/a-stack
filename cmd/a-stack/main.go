@@ -196,10 +196,6 @@ func execute(args []string, stdout, stderr io.Writer) error {
 		return unknownCommand(command, seen, stdout)
 	}
 
-	if cmd != "connect-code" && cmd != "connect" && cmd != "" && cmd != "new" && cmd != "serve" && cmd != "health" && cmd != "storage status" && cmd != "storage backup" && cmd != "open" && cmd != "view revoke" && !isLifecycleCommand(cmd) && !isTaskCommand(cmd) && !isMailCommand(cmd) && !isNotificationCommand(cmd) && !isHerdrCommand(cmd) && !isSkillCommand(cmd) && cmd != "update" && !isServiceCommand(cmd) && cmd != "version" && !isWatchCommand(cmd) && !isHookCommand(cmd) && cmd != "statusline" && !isCompletionCommand(cmd) && cmd != "mcp" && cmd != "relay" {
-		return invalid("unknown command; use --help")
-	}
-
 	if kind != "" && kind != "operator" && kind != "agent" && kind != "browser" {
 		return invalid("--as takes operator, agent or browser")
 	}
