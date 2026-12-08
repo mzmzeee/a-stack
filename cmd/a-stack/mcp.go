@@ -243,6 +243,7 @@ func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, curs
 					}
 
 					data, err := mcpCall(ctx, client, ref, *tool, params["arguments"], cursorFile, deliver)
+
 					if sent {
 						if sendErr != nil {
 							return sendErr
@@ -265,7 +266,6 @@ func serveMCP(ctx context.Context, client *stack.Client, ref stack.Context, curs
 					rpcErr = &mcpRPCError{Code: -32601, Message: "Method not found"}
 				}
 			}
-
 		}
 
 		if err := send(); err != nil {

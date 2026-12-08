@@ -300,6 +300,7 @@ func TestCLIMailCheckCursorFileSkipsOwnMessages(t *testing.T) {
 	// file: a file without a name still skips it, and a stale name that is
 	// now a co-assignee's hides none of that Agent's mail.
 	stale := filepath.Join(filepath.Dir(f.workerFile), "stale.json")
+
 	c, err := stack.ReadCredential(f.workerFile)
 	if err != nil {
 		t.Fatal(err)

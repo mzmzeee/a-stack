@@ -323,6 +323,7 @@ func TestCapabilitiesAndPrivateFiles(t *testing.T) {
 		_, err = ReadCredential(link)
 		requireCode(t, err, "invalid_input")
 	}
+
 	// On Windows the access list of the folder, not the mode, keeps files
 	// private; state_windows_test.go reads it back.
 	if posixModes {
