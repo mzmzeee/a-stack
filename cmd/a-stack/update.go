@@ -595,6 +595,7 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 	if !noRefresh {
 		var ok bool
 		var refreshWarnings []string
+
 		folders, files, refreshWarnings, ok = refreshInstalls(exe)
 		warnings = append(warnings, refreshWarnings...)
 		if !ok {
