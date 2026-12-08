@@ -52,32 +52,9 @@ func hookMachine(create bool) (string, error) {
 	file := filepath.Join(filepath.Dir(hookCacheDir(cache, "agent")), "machine")
 	data, err := os.ReadFile(file)
 	if os.IsNotExist(err) && create {
-		if err = os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-			return "", cannotWriteHooks(filepath.Dir(file), err)
+		if err = writeHookMachine(file); err == nil {
+			data, err = os.ReadFile(file)
 		}
-
-		var token [32]byte
-		if _, err = rand.Read(token[:]); err != nil {
-			return "", cannotWriteHooks(filepath.Dir(file), err)
-		}
-
-		f, openErr := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if openErr == nil {
-			_, err = f.Write([]byte(hex.EncodeToString(token[:])))
-			closeErr := f.Close()
-
-			if err != nil {
-				return "", cannotWriteHooks(filepath.Dir(file), err)
-			}
-
-			if closeErr != nil {
-				return "", cannotWriteHooks(filepath.Dir(file), closeErr)
-			}
-		} else if !os.IsExist(openErr) {
-			return "", cannotWriteHooks(filepath.Dir(file), openErr)
-		}
-
-		data, err = os.ReadFile(file)
 	}
 
 	if err != nil {
@@ -98,6 +75,35 @@ func hookMachine(create bool) (string, error) {
 	}
 
 	return host + ":" + string(data), nil
+}
+
+// writeHookMachine creates the random machine marker file, unless another
+// enroll created it first.
+func writeHookMachine(file string) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+
+	var token [32]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		return err
+	}
+
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if os.IsExist(err) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	_, err = f.Write([]byte(hex.EncodeToString(token[:])))
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+
+	return err
 }
 
 func credentialGeneration(file string) string {
