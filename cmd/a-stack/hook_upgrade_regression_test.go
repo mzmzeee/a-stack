@@ -19,7 +19,7 @@ func TestHookUpgradeAndSelfEnrollmentRegression(t *testing.T) {
 		t.Fatal(errout)
 	}
 
-	configs, err := hookSettings(hookFlags{claude: true}, false)
+	configs, err := hookSettings(harnessFlags("claude"), false)
 	if err != nil {
 		t.Fatal(err)
 	}

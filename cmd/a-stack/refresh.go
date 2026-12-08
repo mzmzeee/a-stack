@@ -132,7 +132,7 @@ func refreshInstalledFiles(machine bool, stdout io.Writer) error {
 	var settings map[string]string
 	if shimsSupported {
 		var err error
-		settings, err = hookSettings(hookFlags{pi: true, opencode: true}, false)
+		settings, err = hookSettings(hookFlags{selected: []string{"pi", "opencode"}}, false)
 		if err != nil {
 			return err
 		}
@@ -166,7 +166,10 @@ func refreshInstalledFiles(machine bool, stdout io.Writer) error {
 
 	migrated := false
 	for _, project := range []bool{false, true} {
-		flags := hookFlags{claude: true, codex: true, pi: !project && shimsSupported, opencode: !project && shimsSupported}
+		flags := hookFlags{selected: []string{"claude", "codex"}}
+		if !project && shimsSupported {
+			flags.selected = harnesses
+		}
 
 		configs, err := hookSettings(flags, project)
 		if err != nil {

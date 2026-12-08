@@ -34,18 +34,33 @@ func isHookRun(args []string) bool {
 }
 
 type hookFlags struct {
-	claude, codex, pi, opencode, noStopGuard, noMailNudge bool
-	harness, nativeSession, nativeAgent                   string
+	selected                            []string // the harness flags given; none means the default
+	noStopGuard, noMailNudge            bool
+	harness, nativeSession, nativeAgent string
 }
 
 func (f *hookFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.harness, "harness", "", "Harness that emitted the hook event")
 	fs.StringVar(&f.nativeSession, "native-session", "", "Enroll this native harness session ID")
 	fs.StringVar(&f.nativeAgent, "native-agent", "", "Claude Code subagent ID to enroll with its parent session")
-	fs.BoolVar(&f.claude, "claude", false, "Only Claude Code (default: Claude Code and Codex)")
-	fs.BoolVar(&f.codex, "codex", false, "Only Codex (default: Claude Code and Codex)")
-	fs.BoolVar(&f.pi, "pi", false, "Pi, with the a-stack extension; not in the default")
-	fs.BoolVar(&f.opencode, "opencode", false, "OpenCode, with the a-stack plugin; not in the default")
+
+	usage := map[string]string{
+		"claude":   "Only Claude Code (default: Claude Code and Codex)",
+		"codex":    "Only Codex (default: Claude Code and Codex)",
+		"pi":       "Pi, with the a-stack extension; not in the default",
+		"opencode": "OpenCode, with the a-stack plugin; not in the default",
+	}
+	for _, harness := range harnesses {
+		fs.BoolFunc(harness, usage[harness], func(value string) error {
+			on, err := strconv.ParseBool(value)
+			if on && !f.selects(harness) {
+				f.selected = append(f.selected, harness)
+			}
+
+			return err
+		})
+	}
+
 	fs.BoolVar(&f.noStopGuard, "no-stop-guard", false, "Let the agent stop with a working Task that has no report")
 	fs.BoolVar(&f.noMailNudge, "no-mail-nudge", false, "Do not tell the agent about new Task mail after tool calls")
 }
@@ -332,13 +347,13 @@ func quotePath(path string) string { return shellQuote(filepath.ToSlash(path)) }
 // extension or the OpenCode plugin.
 func hookSettings(f hookFlags, project bool) (map[string]string, error) {
 	files := map[string]string{}
-	both := !f.claude && !f.codex && !f.pi && !f.opencode
+	both := len(f.selected) == 0
 	if project {
-		if f.pi {
+		if f.selects("pi") {
 			return nil, invalid("--pi has no --project: Pi loads a project's extensions only in a trusted project, and the hook list would put a credential path in it; install the Pi hooks without --project")
 		}
 
-		if f.opencode {
+		if f.selects("opencode") {
 			return nil, invalid("--opencode has no --project: the hook list would put a credential path in the project's .opencode folder; install the OpenCode hooks without --project")
 		}
 
@@ -362,7 +377,7 @@ func hookSettings(f hookFlags, project bool) (map[string]string, error) {
 	}
 
 	config := filepath.Join(home, ".config") // OpenCode's, also on macOS and Windows
-	if v := os.Getenv("XDG_CONFIG_HOME"); v != "" && f.opencode {
+	if v := os.Getenv("XDG_CONFIG_HOME"); v != "" && f.selects("opencode") {
 		if !filepath.IsAbs(v) {
 			return nil, invalid("XDG_CONFIG_HOME must be absolute")
 		}
@@ -374,10 +389,10 @@ func hookSettings(f hookFlags, project bool) (map[string]string, error) {
 		harness, variable, dir, name string
 		on                           bool
 	}{
-		{"claude", "CLAUDE_CONFIG_DIR", ".claude", "settings.json", both || f.claude},
-		{"codex", "CODEX_HOME", ".codex", "hooks.json", both || f.codex},
-		{"pi", "PI_CODING_AGENT_DIR", filepath.Join(".pi", "agent"), "a-stack-hooks.json", f.pi},
-		{"opencode", "OPENCODE_CONFIG_DIR", filepath.Join(config, "opencode"), "a-stack-hooks.json", f.opencode},
+		{"claude", "CLAUDE_CONFIG_DIR", ".claude", "settings.json", both || f.selects("claude")},
+		{"codex", "CODEX_HOME", ".codex", "hooks.json", both || f.selects("codex")},
+		{"pi", "PI_CODING_AGENT_DIR", filepath.Join(".pi", "agent"), "a-stack-hooks.json", f.selects("pi")},
+		{"opencode", "OPENCODE_CONFIG_DIR", filepath.Join(config, "opencode"), "a-stack-hooks.json", f.selects("opencode")},
 	} {
 		if !h.on {
 			continue
@@ -498,13 +513,10 @@ func (h *hookInstall) run(ctx context.Context) error {
 		return h.runEnroll(ctx)
 	}
 
-	if !h.remove && !shimsSupported && (h.flags.pi || h.flags.opencode) {
-		flag := "--pi"
-		if h.flags.opencode {
-			flag = "--opencode"
+	for _, harness := range h.flags.selected {
+		if _, ok := shims[harness]; ok && !h.remove && !shimsSupported {
+			return invalid("--" + harness + " needs /bin/sh, so it works only on Linux and macOS")
 		}
-
-		return invalid(flag + " needs /bin/sh, so it works only on Linux and macOS")
 	}
 
 	// Install replaces only this Agent's hooks in the folder, so two Agents

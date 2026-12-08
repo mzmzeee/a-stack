@@ -199,7 +199,7 @@ func TestHookEnrollAmbiguousAndPiMetadata(t *testing.T) {
 		t.Fatal("ambiguous inherited sessions accepted")
 	}
 
-	flags = hookFlags{codex: true}
+	flags = harnessFlags("codex")
 	if err := flags.detectNativeSession(); err != nil || flags.nativeSession != "codex" {
 		t.Fatal("explicit harness lost", err)
 	}
@@ -213,7 +213,7 @@ func TestHookEnrollAmbiguousAndPiMetadata(t *testing.T) {
 
 	t.Setenv("PI_SESSION_FILE", file)
 
-	flags = hookFlags{pi: true}
+	flags = harnessFlags("pi")
 	if err := flags.detectNativeSession(); err != nil || flags.nativeSession != "header-native" {
 		t.Fatal("Pi header fallback lost", err)
 	}
@@ -229,7 +229,7 @@ func TestRefreshMigratesProjectHooksAndPreservesLinks(t *testing.T) {
 		t.Fatal(errout)
 	}
 
-	configs, err := hookSettings(hookFlags{claude: true}, true)
+	configs, err := hookSettings(harnessFlags("claude"), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestRefreshWaitsForHookSettingsLock(t *testing.T) {
 		t.Fatal(errout)
 	}
 
-	configs, err := hookSettings(hookFlags{claude: true}, true)
+	configs, err := hookSettings(harnessFlags("claude"), true)
 	if err != nil {
 		t.Fatal(err)
 	}

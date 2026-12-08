@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,14 +23,10 @@ var harnesses = []string{"claude", "codex", "pi", "opencode"}
 var harnessTitles = map[string]string{"claude": "Claude Code", "codex": "Codex", "pi": "Pi", "opencode": "OpenCode"}
 
 // harnessFlags returns flags that select harness alone.
-func harnessFlags(harness string) hookFlags {
-	return hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode"}
-}
+func harnessFlags(harness string) hookFlags { return hookFlags{selected: []string{harness}} }
 
 // selects reports whether the flags select harness.
-func (f hookFlags) selects(harness string) bool {
-	return map[string]bool{"claude": f.claude, "codex": f.codex, "pi": f.pi, "opencode": f.opencode}[harness]
-}
+func (f hookFlags) selects(harness string) bool { return slices.Contains(f.selected, harness) }
 
 // shimsSupported is false on Windows, where the shims cannot run their
 // hooks: both start each hook command with /bin/sh.

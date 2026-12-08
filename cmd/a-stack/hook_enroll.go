@@ -203,64 +203,42 @@ func enrolledHook(id hookIdentity, in hookInput) int64 {
 
 // oneHarness returns the one harness the flags name.
 func (f hookFlags) oneHarness() (string, error) {
-	names := []string{}
-	for _, name := range harnesses {
-		if f.selects(name) {
-			names = append(names, name)
-		}
-	}
-
-	if len(names) != 1 {
+	if len(f.selected) != 1 {
 		return "", invalid("choose exactly one harness to enroll")
 	}
 
-	return names[0], nil
+	return f.selected[0], nil
 }
 
 // Session variables are read only for an explicit enroll command. A cwd or
 // a generic harness marker never enrolls a hook event.
 func (f *hookFlags) detectNativeSession() error {
-	candidates := []struct {
-		name, variable string
-		selected       *bool
-	}{
-		{"claude", "CLAUDE_CODE_SESSION_ID", &f.claude},
-		{"codex", "CODEX_THREAD_ID", &f.codex},
-		{"pi", "PI_SESSION_ID", &f.pi},
-		{"opencode", "OPENCODE_SESSION_ID", &f.opencode},
-	}
-	count, selected := 0, -1
-	for i, c := range candidates {
-		if *c.selected {
-			count++
-			selected = i
-		}
-	}
-
-	if count > 1 {
+	variables := map[string]string{"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID", "pi": "PI_SESSION_ID", "opencode": "OPENCODE_SESSION_ID"}
+	if len(f.selected) > 1 {
 		return invalid("choose exactly one harness to enroll")
 	}
 
-	if count == 0 {
-		for i, c := range candidates {
-			if os.Getenv(c.variable) != "" {
-				count++
-				selected = i
+	if len(f.selected) == 0 {
+		var found []string
+		for _, harness := range harnesses {
+			if os.Getenv(variables[harness]) != "" {
+				found = append(found, harness)
 			}
 		}
 
-		if count != 1 {
+		if len(found) != 1 {
 			return invalid("cannot identify one native harness session; choose --claude, --codex, --pi or --opencode and --native-session ID, or run your own herdr bind")
 		}
 
-		*candidates[selected].selected = true
+		f.selected = found
 	}
 
+	harness := f.selected[0]
 	if f.nativeSession == "" {
-		f.nativeSession = os.Getenv(candidates[selected].variable)
+		f.nativeSession = os.Getenv(variables[harness])
 	}
 
-	if f.nativeSession == "" && candidates[selected].name == "pi" && os.Getenv("PI_SESSION_FILE") != "" {
+	if f.nativeSession == "" && harness == "pi" && os.Getenv("PI_SESSION_FILE") != "" {
 		var err error
 		f.nativeSession, err = hookNativeSession(&stack.RuntimeBinding{Harness: "pi", NativeSessionID: os.Getenv("PI_SESSION_FILE")})
 		if err != nil {

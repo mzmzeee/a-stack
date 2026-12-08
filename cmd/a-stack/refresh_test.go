@@ -61,7 +61,7 @@ func TestRefreshInstalledFiles(t *testing.T) {
 		}
 	}
 
-	settings, err := hookSettings(hookFlags{pi: true, opencode: true}, false)
+	settings, err := hookSettings(hookFlags{selected: []string{"pi", "opencode"}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

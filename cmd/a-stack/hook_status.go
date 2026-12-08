@@ -195,7 +195,7 @@ func hookStatus(ctx context.Context, id hookIdentity, flags hookFlags, machine b
 
 	generation := credentialGeneration(id.credential)
 
-	all := !flags.claude && !flags.codex && !flags.pi && !flags.opencode
+	all := len(flags.selected) == 0
 	if flags.nativeSession != "" && all {
 		return invalid("choose a harness with --native-session")
 	}
