@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,15 +38,22 @@ func pendingHookFile(credential, worktree, harness string) string {
 	return filepath.Join(dir, hex.EncodeToString(sum[:])+".json")
 }
 
+// markHookPending records that the migrated hook of id waits for enrollment.
+// A hook whose worktree or credential is gone can never run, so it needs no
+// record, and refresh still migrates the other hooks of its file.
 func markHookPending(id hookIdentity) error {
 	worktree, err := stack.ResolvePath(id.worktree)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && credentialGeneration(id.credential) == "" {
+		return nil
+	}
+
 	if err != nil {
 		return err
 	}
 
 	file := pendingHookFile(id.credential, worktree, id.harness)
 	if file == "" {
-		return invalid("cannot record hook migration; restore the installed Agent credential and retry refresh")
+		return invalid("cannot record hook migration: cannot find the user cache folder")
 	}
 
 	machine, err := hookMachine(true)

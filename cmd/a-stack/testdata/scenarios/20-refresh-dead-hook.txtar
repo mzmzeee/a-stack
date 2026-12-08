@@ -1,0 +1,13 @@
+# Refresh tags the released hooks of a live folder even when the same file
+# holds hooks of a folder that was deleted since.
+as OPERATOR hook install --claude --credential-file $WORKER
+mkdir $HOME/deleted-worktree
+as OPERATOR hook install --claude --credential-file $WORKER --worktree $HOME/deleted-worktree
+rm $HOME/deleted-worktree
+untag-hooks $CLAUDE_CONFIG_DIR/settings.json
+! grep 'harness claude' $CLAUDE_CONFIG_DIR/settings.json
+
+exec $BIN update --refresh
+stdout 'Each Agent must enroll'
+grep '/project'' --harness claude' $CLAUDE_CONFIG_DIR/settings.json
+grep 'deleted-worktree'' --harness claude' $CLAUDE_CONFIG_DIR/settings.json

@@ -59,6 +59,14 @@ func TestRefreshMigratesReleasedHookCommands(t *testing.T) {
 				foreign := old + " && echo custom"
 				groups[0].(map[string]any)["hooks"] = append(hooks, map[string]any{"type": "command", "command": foreign, "custom": true})
 
+				// Hooks of a deleted worktree or credential can never run, and
+				// must not stop the migration of the live ones.
+				gone := t.TempDir()
+				deadWorktree := strings.TrimSuffix(old, quotePath(f.project)) + quotePath(filepath.Join(gone, "deleted-worktree"))
+				deadCredential := strings.Replace(old, quotePath(f.workerFile), quotePath(filepath.Join(gone, "deleted.json")), 1)
+				dead := []any{map[string]any{"type": "command", "command": deadWorktree}, map[string]any{"type": "command", "command": deadCredential}}
+				doc["hooks"].(map[string]any)["Stop"] = append(groups, map[string]any{"hooks": dead})
+
 				legacy, _ = json.Marshal(doc)
 				if err = os.WriteFile(file, legacy, 0o640); err != nil {
 					t.Fatal(err)
@@ -87,7 +95,7 @@ func TestRefreshMigratesReleasedHookCommands(t *testing.T) {
 				}
 
 				commands := commands(readSettings(t, file), "Stop")
-				if len(commands) != 2 || commands[0] != old+" --harness "+harness || commands[1] != foreign {
+				if len(commands) != 4 || commands[0] != old+" --harness "+harness || commands[1] != foreign || commands[2] != deadWorktree+" --harness "+harness || commands[3] != deadCredential+" --harness "+harness {
 					t.Fatal("migration changed wrong command")
 				}
 

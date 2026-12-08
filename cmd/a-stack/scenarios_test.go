@@ -409,6 +409,23 @@ func TestRegressionScenarios(t *testing.T) {
 					}
 				}
 			},
+			// untag-hooks strips the --harness tags from a settings file, as
+			// a release from before the tag wrote it.
+			"untag-hooks": func(ts *testscript.TestScript, neg bool, args []string) {
+				if neg || len(args) != 1 {
+					ts.Fatalf("untag-hooks FILE")
+				}
+
+				file := ts.MkAbs(args[0])
+				data := ts.ReadFile(file)
+				for _, harness := range harnesses {
+					data = strings.ReplaceAll(data, " --harness "+harness, "")
+				}
+
+				if os.WriteFile(file, []byte(data), 0o600) != nil {
+					ts.Fatalf("write untagged settings")
+				}
+			},
 			"legacy-hook": func(ts *testscript.TestScript, neg bool, args []string) {
 				if neg || len(args) != 0 {
 					ts.Fatalf("legacy-hook takes no arguments")
