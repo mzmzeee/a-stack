@@ -299,6 +299,26 @@ func TestUpdateCheckVersionAndRefusals(t *testing.T) {
 	}
 }
 
+// A Homebrew install is updated by brew, also when it runs by its bin link.
+func TestUpdateRefusesAPackageManagerInstall(t *testing.T) {
+	updateSetup(t, "v0.1.0", &fakeRelease{latest: "v0.2.0"})
+
+	keg := filepath.Join(t.TempDir(), "Cellar", "a-stack", "0.1.9", "bin", "a-stack")
+	link := filepath.Join(t.TempDir(), "a-stack")
+	if os.MkdirAll(filepath.Dir(keg), 0o755) != nil || os.WriteFile(keg, []byte("old"), 0o755) != nil || os.Symlink(keg, link) != nil {
+		t.Fatal("keg")
+	}
+
+	executable = func() (string, error) { return link, nil }
+
+	_, errout := runUpdate(t, 1)
+	if !strings.Contains(errout, `"forbidden"`) || !strings.Contains(errout, "update it with: brew upgrade a-stack") {
+		t.Fatalf("stderr %s", errout)
+	}
+
+	checkFile(t, keg, "old")
+}
+
 func TestUpdateHTTPSOnlyWithoutMirror(t *testing.T) {
 	t.Setenv("A_STACK_BASE_URL", "")
 

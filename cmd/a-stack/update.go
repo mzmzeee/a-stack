@@ -85,8 +85,9 @@ func installHint(goos string) string {
 	return "curl -fsSL " + installScript + " | A_STACK_INSTALL_DIR=~/.local/bin sh"
 }
 
-// packageUpdate is the command that updates an a-stack that Scoop or
-// WinGet installed on Windows, or "" for any other path.
+// packageUpdate is the command that updates an a-stack that a package
+// manager installed: Homebrew, Scoop or WinGet, or a system package in
+// /usr. It is "" for any other path.
 func packageUpdate(exe string) string {
 	p := strings.ToLower(strings.ReplaceAll(exe, "/", `\`))
 	for _, root := range []string{os.Getenv("SCOOP"), os.Getenv("SCOOP_GLOBAL")} {
@@ -101,6 +102,10 @@ func packageUpdate(exe string) string {
 		return "scoop update a-stack"
 	case strings.Contains(p, `\winget\packages\`):
 		return "winget upgrade a-stack"
+	case strings.Contains(p, `\cellar\a-stack\`):
+		return "brew upgrade a-stack"
+	case strings.HasPrefix(p, `\usr\bin\`), strings.HasPrefix(p, `\usr\lib\`):
+		return "your system package manager"
 	}
 
 	return ""
@@ -488,23 +493,23 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 	}
 
 	exe, err := executable()
-	if err == nil && runtime.GOOS == "windows" {
-		if manager := packageUpdate(exe); manager != "" {
-			return &stack.Error{Code: "forbidden", Message: "a package manager installed " + exe + "; update it with: " + manager}
-		}
-	}
-
+	resolved := ""
 	if err == nil {
-		exe, err = stack.ResolvePath(exe)
+		resolved, err = stack.ResolvePath(exe)
 	}
 
 	if err != nil {
 		return updateFailed("cannot find the running a-stack binary")
 	}
 
-	if manager := packageUpdate(exe); manager != "" && runtime.GOOS == "windows" {
-		return &stack.Error{Code: "forbidden", Message: "a package manager installed " + exe + "; update it with: " + manager}
+	// Homebrew links bin/a-stack into its Cellar, so check both paths.
+	for _, path := range []string{exe, resolved} {
+		if manager := packageUpdate(path); manager != "" {
+			return &stack.Error{Code: "forbidden", Message: "a package manager installed " + path + "; update it with: " + manager}
+		}
 	}
+
+	exe = resolved
 
 	data := map[string]any{"previous": current, "version": current, "path": exe, "updated": false}
 	if target == "" {

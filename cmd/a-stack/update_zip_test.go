@@ -78,6 +78,10 @@ func TestPackageUpdate(t *testing.T) {
 		`C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\mzmzeee.a-stack_Microsoft\a-stack.exe`: "winget upgrade a-stack",
 		`C:\Users\me\AppData\Local\Programs\a-stack\a-stack.exe`:                                    "",
 		"/home/me/.local/bin/a-stack":                                                               "",
+		"/opt/homebrew/Cellar/a-stack/0.1.9/bin/a-stack":                                            "brew upgrade a-stack",
+		"/home/linuxbrew/.linuxbrew/Cellar/a-stack/0.1.9/bin/a-stack":                               "brew upgrade a-stack",
+		"/usr/bin/a-stack":       "your system package manager",
+		"/usr/local/bin/a-stack": "",
 	} {
 		if got := packageUpdate(exe); got != want {
 			t.Errorf("packageUpdate(%q) = %q, want %q", exe, got, want)
