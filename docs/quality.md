@@ -13,7 +13,7 @@ The script stops at the first failure and exits nonzero. Runtime depends on the 
 - Go 1.27.4 toolchain, `CGO_ENABLED=1` and a C compiler (the script sets `GOTOOLCHAIN` and `CGO_ENABLED`).
 - Python 3 and `findmnt` for the validation runner.
 - Node.js with `npx`, for oxlint.
-- `uv` with `uvx`, for Ruff and ShellCheck.
+- `uv` with `uvx`, for Ruff, ShellCheck and zizmor.
 - Network access the first time each tool installs, and on every run for the Go vulnerability database.
 
 The script does not change `go.mod` and installs nothing globally. Go tools go to `.tmp/bin`. npx and uvx keep their normal per-user caches.
@@ -31,7 +31,7 @@ The script does not change `go.mod` and installs nothing globally. Go tools go t
 | Build | `go build -o .tmp/a-stack ./cmd/a-stack` | The product binary. |
 | Browser script | `node --input-type=module --check` on each `browser/*.js`, oxlint 1.89.0 | Syntax, then the rules in `.oxlintrc.json`. |
 | Validation runner | `python3 -m py_compile`, Ruff 0.17.2 | Syntax, then the rules in `ruff.toml`. |
-| Shell scripts | ShellCheck 0.11.0 | `scripts/check.sh`, `scripts/build-release.sh` and `install.sh`. |
+| Shell scripts | ShellCheck 0.11.0 | `install.sh` and every `scripts/*.sh`. |
 | CI config | actionlint 1.7.12, zizmor 1.31.1 | `.github/` workflow syntax and workflow security. |
 | Secrets | gitleaks 8.30.1 | The Git history of the checkout. |
 | Workflow | `scripts/validate-v1.py --quick` | The disposable end-to-end workflow and engine fault tests against `.tmp/a-stack`. |
@@ -40,14 +40,14 @@ To change a tool version, edit the variable at the top of `scripts/check.sh` and
 
 ## CI
 
-`.github/workflows/check.yml` runs `scripts/check.sh` on Ubuntu 24.04 for every pull request and every push to `main`. Its actions are pinned by commit SHA. `.github/dependabot.yml` proposes weekly updates for the Go module and the pinned actions. Dependabot does not change the tool versions in `scripts/check.sh` or the Go version in `go.mod` and `.go-version`; update those by hand.
+`.github/workflows/check.yml` runs `scripts/check.sh` on Ubuntu 24.04 for every pull request and every push to `main`. Two more jobs build, vet and test a-stack with cgo on macOS 15 (Apple silicon) and on Windows. The Windows job also installs with `install.ps1` from a local mirror in Windows PowerShell 5.1 and PowerShell 7. `scripts/check.sh` itself runs on Linux only. The workflow actions are pinned by commit SHA. `.github/dependabot.yml` proposes weekly updates for the Go module and the pinned actions. Dependabot does not change the tool versions in `scripts/check.sh` or the Go version in `go.mod` and `.go-version`; update those by hand.
 
 ## Regression gates
 
 Every fix ships a scenario that fails without it. Run that scenario against the parent revision or a narrowly seeded fault in a disposable copy, then against the fix. Coverage alone does not establish this. Closed-session stories first prove each enrolled harness can block while open, then clear its one-shot marker before checking silence. Browser peeks compare all persisted database rows after view redemption and preserve the Agent's cursor file byte for byte. Snapshot URI tests cover Windows drive paths on every platform.
 
 - **PR:** existing checks, deterministic testscript CLI stories, a short rapid graph/mail model run (100 histories), and a guard against test-only modules entering production dependencies. All stories run, including exact-runtime enrollment boundaries. Platform-dependent symlink assertions run only where symlinks are supported; the other path assertions always run.
-- **Nightly:** `.github/workflows/nightly.yml` runs only on its schedule or manual dispatch, never on a PR. Each of six fuzz targets runs for five minutes. The recovery job runs seeds 0–99 through SIGKILL at body, mention, receipt or post-commit milestones, then 1,000 rapid histories. Logs and failing corpora are retained as artifacts for 14 days.
+- **Nightly:** `.github/workflows/nightly.yml` runs only on its schedule or manual dispatch, never on a PR. Each of the seven fuzz targets runs for five minutes. The recovery job runs seeds 0 to 99 through SIGKILL at body, mention, receipt or post-commit milestones, then 1,000 rapid histories. Logs and failing corpora are retained as artifacts for 14 days.
 - **Release:** the release workflow calls the PR checks before building native artifacts. Required real-harness, service-manager and migration/restore checks remain separate release evidence; fake hook events and process kills do not prove native harness contracts or power-loss durability.
 
 Run the crash workload locally with `A_STACK_CRASH_ITERATIONS=100 go test ./internal/stack -run TestMailSeededSIGKILLRecovery -count=1 -v`. Without the variable, it explicitly skips; the existing deterministic crash regression still runs.
