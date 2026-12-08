@@ -125,7 +125,7 @@ func inviteSession(ctx context.Context, client *stack.Client, folder string, arg
 		operation = operationID()
 	}
 
-	invitation := newJoinCode()
+	invitation := randomToken(16)
 	digest := sha256.Sum256([]byte(invitation))
 
 	data, err := client.Do(ctx, "POST", "/v1/session/invite", stack.SessionInviteRequest{Context: ref, OperationID: operation, Login: args[0], CodeHash: hex.EncodeToString(digest[:])})

@@ -18,12 +18,12 @@ func TestCLIRecoverTransfer(t *testing.T) {
 	ctx := context.Background()
 
 	ref := stack.Context{WorkspaceID: f.workspace, SessionID: f.session}
-	id := shareToken()
+	id := randomToken(32)
 	if _, err = client.Do(ctx, "POST", "/v1/session/transfer/export", stack.TransferExportRequest{Context: ref, TransferID: id, Repository: "example.com/repo"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err = client.Do(ctx, "POST", "/v1/session/transfer/seal", stack.TransferChangeRequest{Context: ref, TransferID: id, DestinationDatabase: shareToken()}); err != nil {
+	if _, err = client.Do(ctx, "POST", "/v1/session/transfer/seal", stack.TransferChangeRequest{Context: ref, TransferID: id, DestinationDatabase: randomToken(32)}); err != nil {
 		t.Fatal(err)
 	}
 

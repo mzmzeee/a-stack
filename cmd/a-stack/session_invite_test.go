@@ -144,7 +144,7 @@ func TestInviteRefusesLocalOnlyService(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	data, err := client.Do(context.Background(), "POST", "/v1/session/transfer/export", stack.TransferExportRequest{Context: stack.Context{WorkspaceID: f.workspace, SessionID: f.session}, TransferID: shareToken(), Repository: "example.com/repo"})
+	data, err := client.Do(context.Background(), "POST", "/v1/session/transfer/export", stack.TransferExportRequest{Context: stack.Context{WorkspaceID: f.workspace, SessionID: f.session}, TransferID: randomToken(32), Repository: "example.com/repo"})
 	if err != nil {
 		t.Fatal(err)
 	}

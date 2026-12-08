@@ -135,7 +135,7 @@ func relayBind(ctx context.Context, client *stack.Client, f lifecycleFlags, exec
 			return nil, invalid("relay target is not ready for enrollment: " + reason)
 		}
 
-		proof := shareToken()
+		proof := randomToken(32)
 		binding.RelayMachine = relayHash(machine)
 		binding.RelayKeyHash = relayHash(proof)
 

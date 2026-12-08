@@ -34,13 +34,11 @@ func decodeData[T any](data []byte) (T, error) {
 	return envelope.Data, err
 }
 
-func shareToken() string {
-	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic("operating system random source unavailable")
-	}
-
-	return base64.RawURLEncoding.EncodeToString(b[:])
+// randomToken is n random bytes in URL-safe base64. rand.Read never fails.
+func randomToken(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 func localFolderSession(ctx context.Context, client *stack.Client, folder string) (stack.Session, error) {
@@ -237,7 +235,7 @@ func sharingCommand(ctx context.Context, command string, args []string, state, c
 	}
 
 	if journal.ID == "" {
-		journal = shareJournal{ID: shareToken(), Folder: folder, Command: command, Remote: remote, RemoteCredential: credential}
+		journal = shareJournal{ID: randomToken(32), Folder: folder, Command: command, Remote: remote, RemoteCredential: credential}
 		if command == "session unshare" {
 			links, e := sessionLinks(ctx, local)
 			if e != nil {
@@ -422,7 +420,12 @@ func sharingCommand(ctx context.Context, command string, args []string, state, c
 	}
 
 	if err = migrateShareHooks(journal.Agents, journal.Source, journal.Destination); err != nil {
-		return fmt.Errorf("transfer activated; rerun this command to finish hook migration: %w", err)
+		message := "transfer activated; rerun this command to finish hook migration"
+		if e, ok := err.(*stack.Error); ok {
+			message += ": " + e.Message
+		}
+
+		return &stack.Error{Code: "storage_unavailable", Message: message, Retryable: true}
 	}
 
 	if command == "session share" {

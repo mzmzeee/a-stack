@@ -176,7 +176,7 @@ func TestLinkedCredentialPinConflictKeepsGuidance(t *testing.T) {
 			credential := rc.Credential
 			switch scenario {
 			case "database":
-				credential.Enrollment = &stack.Enrollment{DatabaseID: shareToken()}
+				credential.Enrollment = &stack.Enrollment{DatabaseID: randomToken(32)}
 			case "alias":
 				credential.Enrollment = &stack.Enrollment{DatabaseID: rc.Discovery.DatabaseID}
 				credential.Remote = "old-name"

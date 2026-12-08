@@ -14,14 +14,17 @@ import (
 	"github.com/mzmzeee/a-stack/internal/stack"
 )
 
-type supersedeAfterImport struct {
+// afterResponse runs after once, when the first successful response to path
+// arrives.
+type afterResponse struct {
 	base  http.RoundTripper
+	path  string
 	after func()
 }
 
-func (s *supersedeAfterImport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (s *afterResponse) RoundTrip(r *http.Request) (*http.Response, error) {
 	response, err := s.base.RoundTrip(r)
-	if err == nil && r.URL.Path == "/v1/session/transfer/import" && response.StatusCode == http.StatusOK && s.after != nil {
+	if err == nil && r.URL.Path == s.path && response.StatusCode == http.StatusOK && s.after != nil {
 		after := s.after
 		s.after = nil
 		after()
@@ -30,7 +33,12 @@ func (s *supersedeAfterImport) RoundTrip(r *http.Request) (*http.Response, error
 	return response, err
 }
 
-func TestShareSupersededJournalGuidance(t *testing.T) {
+// shareFixture prepares a session share from a new team to a second one,
+// and calls after once the destination answers path. It returns the
+// arguments of the share and the source team.
+func shareFixture(t *testing.T, path string, after func(local *stack.Client, source *team)) []string {
+	t.Helper()
+
 	source, dest := newTeam(t), newTeam(t)
 	linkTestHome(t)
 	t.Chdir(source.project)
@@ -58,12 +66,7 @@ func TestShareSupersededJournalGuidance(t *testing.T) {
 		base = http.DefaultTransport
 	}
 
-	destination.HTTP.Transport = &supersedeAfterImport{base: base, after: func() {
-		_, err := local.Do(context.Background(), "POST", "/v1/session/transfer/export", stack.TransferExportRequest{Context: stack.Context{WorkspaceID: source.workspace, SessionID: source.session}, TransferID: shareToken(), Repository: "example.com/team/project"})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}}
+	destination.HTTP.Transport = &afterResponse{base: base, path: path, after: func() { after(local, source) }}
 	original := sharingRemoteClient
 	sharingRemoteClient = func(context.Context, string, string, stack.CapabilityKind) (*stack.Client, error) {
 		return destination, nil
@@ -76,7 +79,16 @@ func TestShareSupersededJournalGuidance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	args := []string{"session", "share", "--state-dir", source.state, "--remote", "team", "--credential-file", filepath.Join(dest.state, "operator.json"), "--agent-files", manifest}
+	return []string{"session", "share", "--state-dir", source.state, "--remote", "team", "--credential-file", filepath.Join(dest.state, "operator.json"), "--agent-files", manifest}
+}
+
+func TestShareSupersededJournalGuidance(t *testing.T) {
+	args := shareFixture(t, "/v1/session/transfer/import", func(local *stack.Client, source *team) {
+		_, err := local.Do(context.Background(), "POST", "/v1/session/transfer/export", stack.TransferExportRequest{Context: stack.Context{WorkspaceID: source.workspace, SessionID: source.session}, TransferID: randomToken(32), Repository: "example.com/team/project"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
 	for range 2 {
 		var out, stderr bytes.Buffer
 		if run(args, &out, &stderr) == 0 || !strings.Contains(stderr.String(), "recovery journal") || !strings.Contains(stderr.String(), "remove") {
@@ -92,5 +104,21 @@ func TestShareSupersededJournalGuidance(t *testing.T) {
 	journals, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil || len(journals) != 1 {
 		t.Fatal("ambiguous transfer journal was removed", err)
+	}
+}
+
+// After activate the Session has moved; a failed hook migration must say
+// so and ask for a rerun, not a bare "command failed".
+func TestShareHookMigrationFailureAsksForARerun(t *testing.T) {
+	args := shareFixture(t, "/v1/session/transfer/activate", func(*stack.Client, *team) {
+		// No cache folder: the hook enrollment files cannot be found.
+		for _, name := range []string{"XDG_CACHE_HOME", "HOME", "LocalAppData"} {
+			t.Setenv(name, "")
+		}
+	})
+
+	var out, stderr bytes.Buffer
+	if run(args, &out, &stderr) == 0 || !strings.Contains(stderr.String(), "transfer activated; rerun this command to finish hook migration") {
+		t.Fatal("no rerun guidance:", stderr.String())
 	}
 }

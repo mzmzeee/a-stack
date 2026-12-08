@@ -16,8 +16,8 @@ func TestSharingSafetyPreflight(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"confirmation", []string{"session", "recover-transfer", "--transfer-id", shareToken()}, "--destination-stopped"},
-		{"false confirmation", []string{"session", "recover-transfer", "--transfer-id", shareToken(), "--destination-stopped=false"}, "--destination-stopped"},
+		{"confirmation", []string{"session", "recover-transfer", "--transfer-id", randomToken(32)}, "--destination-stopped"},
+		{"false confirmation", []string{"session", "recover-transfer", "--transfer-id", randomToken(32), "--destination-stopped=false"}, "--destination-stopped"},
 		{"missing transfer", []string{"session", "recover-transfer", "--destination-stopped"}, "transfer ID required"},
 		{"malformed transfer", []string{"session", "recover-transfer", "--destination-stopped", "--transfer-id", "bogus123"}, "malformed"},
 	} {

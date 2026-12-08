@@ -62,7 +62,7 @@ func TestShareAgentsRejectsUntrustedDiscovery(t *testing.T) {
 			source := *local
 			source.Discovery.URL = server.URL
 			source.HTTP = server.Client()
-			bundle := stack.TransferBundle{TransferID: shareToken(), Session: stack.Session{ID: f.session, WorkspaceID: f.workspace}}
+			bundle := stack.TransferBundle{TransferID: randomToken(32), Session: stack.Session{ID: f.session, WorkspaceID: f.workspace}}
 			_, err = prepareShareAgents(context.Background(), f.state, &source, local, bundle, "")
 
 			if probes.Load() != 0 {
@@ -129,7 +129,7 @@ func TestShareAgentsCredentialScope(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			bundle := stack.TransferBundle{TransferID: shareToken(), Session: stack.Session{ID: f.session, WorkspaceID: f.workspace}}
+			bundle := stack.TransferBundle{TransferID: randomToken(32), Session: stack.Session{ID: f.session, WorkspaceID: f.workspace}}
 			agents, err := prepareShareAgents(context.Background(), f.state, client, client, bundle, manifest)
 			if scenario == "explicit-first" {
 				if err != nil || agents[f.worker].Old != f.workerFile {
