@@ -364,7 +364,7 @@ func TestRegressionScenarios(t *testing.T) {
 					" --session " + ts.Getenv("SESSION") + " --agent " + ts.Getenv("WORKER_ID") +
 					" --worktree " + quotePath(worktree) + " --harness " + harness
 
-				if _, err := mergeHooks(file, harness, worktree, ts.Getenv("WORKER_ID"), command); err != nil {
+				if _, err := mergeHooks(file, harness, worktree, hookIdentity{agent: ts.Getenv("WORKER_ID")}, command); err != nil {
 					ts.Fatalf("install-hooks: %v", err)
 				}
 

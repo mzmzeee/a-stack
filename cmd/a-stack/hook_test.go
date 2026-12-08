@@ -264,10 +264,9 @@ func TestHookInstallKeepsTwoAgentsHooksInOneFolder(t *testing.T) {
 		t.Fatalf("reinstall replaced the other Agent: %v", stops)
 	}
 
-	// Uninstall with one Agent's credential keeps the other Agent's hooks.
-	if _, errout, code := f.run("", "hook", "uninstall", "--claude", "--credential-file", f.workerFile); code != 0 {
-		t.Fatalf("uninstall one Agent: %s", errout)
-	}
+	// Uninstall with one Agent's credential keeps the other Agent's hooks, and
+	// matches locally: a state folder with no service is enough.
+	runSkill(t, "hook", "uninstall", "--claude", "--credential-file", f.workerFile, "--state-dir", t.TempDir())
 
 	if stops = commands(readSettings(t, claude), "Stop"); len(stops) != 1 || !hasAgent(stops, peer) {
 		t.Fatalf("one Agent's uninstall removed the other: %v", stops)
@@ -281,8 +280,21 @@ func TestHookInstallKeepsTwoAgentsHooksInOneFolder(t *testing.T) {
 		t.Fatalf("per-Agent uninstall left hooks: %+v", s.Hooks)
 	}
 
-	// Without a credential, uninstall stays folder-wide.
+	// --agent alone removes only that Agent's hooks; --name needs a credential.
 	install(f.workerFile)
+	install(peerFile)
+
+	if _, errout, code := f.run("", "hook", "uninstall", "--claude", "--name", "03-peer"); code != 2 || !strings.Contains(errout, "--name needs --credential-file") {
+		t.Fatalf("--name without a credential: %d %s", code, errout)
+	}
+
+	runSkill(t, "hook", "uninstall", "--claude", "--agent", peer)
+
+	if stops = commands(readSettings(t, claude), "Stop"); len(stops) != 1 || !hasAgent(stops, f.worker) {
+		t.Fatalf("--agent uninstall removed the other Agent: %v", stops)
+	}
+
+	// Without a credential or Agent, uninstall stays folder-wide.
 	install(peerFile)
 
 	if out := runSkill(t, "hook", "uninstall", "--claude"); !strings.Contains(out, "Removed the a-stack hooks for "+f.project) {

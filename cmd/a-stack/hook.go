@@ -498,8 +498,9 @@ type hookInstall struct {
 // run installs or removes the hook entries of one worktree in each settings
 // file. Install replaces this worktree's earlier a-stack entries for this
 // Agent; other hooks, other Agents' entries and other worktrees' entries stay.
-// Uninstall with a credential removes this Agent's hooks of the worktree;
-// without one it removes every a-stack hook of the worktree.
+// Uninstall with --agent, --name or a credential removes only the matching
+// Agent's hooks of the worktree; without them it removes every a-stack hook
+// of the worktree.
 func (h *hookInstall) run(ctx context.Context) error {
 	id := &h.identity
 	if id.worktree == "" {
@@ -538,18 +539,39 @@ func (h *hookInstall) run(ctx context.Context) error {
 		}
 	}
 
-	command := ""
-	if !h.remove {
+	// Install replaces only this Agent's hooks in the folder, so two Agents
+	// can share it. Uninstall removes the hooks that match --agent and the
+	// credential path it is given, matched locally so the service can be down;
+	// with neither it removes every a-stack hook for the folder.
+	command, match := "", hookIdentity{}
+	switch {
+	case !h.remove:
 		var err error
 		if command, err = h.command(ctx); err != nil {
 			return err
 		}
-	} else if id.credential != "" {
-		// Uninstall with a credential removes only that Agent's hooks; resolve
-		// the Agent the same way install does. Without one it stays folder-wide.
+
+		match.agent = id.agent
+	case h.name != "":
+		if id.credential == "" {
+			return invalid("--name needs --credential-file; or pass --agent ID")
+		}
+
 		if _, err := h.command(ctx); err != nil {
 			return err
 		}
+
+		match.agent = id.agent
+	default:
+		if id.credential != "" && !filepath.IsAbs(id.credential) {
+			return invalid("--credential-file with an absolute path required")
+		}
+
+		if id.agent != "" && !stack.ValidID(id.agent) {
+			return invalid("invalid Agent ID")
+		}
+
+		match.agent, match.credential = id.agent, id.credential
 	}
 
 	if h.enrollOnly {
@@ -579,15 +601,6 @@ func (h *hookInstall) run(ctx context.Context) error {
 	}
 
 	done := []string{}
-
-	// Install replaces only this Agent's hooks in the folder, so two Agents
-	// can share it. Uninstall with a credential removes only that Agent's
-	// hooks; without one it removes every a-stack hook for the folder.
-	matchAgent := id.agent
-	if h.remove && id.credential == "" {
-		matchAgent = ""
-	}
-
 	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
 		file, ok := files[harness]
 		if !ok {
@@ -599,7 +612,7 @@ func (h *hookInstall) run(ctx context.Context) error {
 			harnessCommand += " --harness " + harness
 		}
 
-		changed, err := mergeHooks(file, harness, id.worktree, matchAgent, harnessCommand)
+		changed, err := mergeHooks(file, harness, id.worktree, match, harnessCommand)
 		if err != nil {
 			return err
 		}
@@ -800,10 +813,10 @@ func (h *hookInstall) command(ctx context.Context) (string, error) {
 	return strings.Join(parts, " "), nil
 }
 
-// isOurs reports whether a hook command is an a-stack hook for worktree and,
-// when agent is set, for that Agent. An empty agent matches every Agent's
-// hooks in the worktree, which uninstall relies on.
-func isOurs(command, worktree, agent string) bool {
+// isOurs reports whether a hook command is an a-stack hook for worktree and
+// for the Agent and credential path that match names. An empty match matches
+// every Agent's hooks in the worktree.
+func isOurs(command, worktree string, match hookIdentity) bool {
 	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
 		command = strings.TrimSuffix(command, " --harness "+harness)
 	}
@@ -812,13 +825,19 @@ func isOurs(command, worktree, agent string) bool {
 		return false
 	}
 
-	return agent == "" || strings.Contains(command, " --agent "+agent+" ")
+	if match.agent == "" && match.credential == "" {
+		return true
+	}
+
+	installed, ok := installedHookIdentity(command, "")
+
+	return ok && (match.agent == "" || installed.agent == match.agent) && (match.credential == "" || filepath.Clean(installed.credential) == filepath.Clean(match.credential))
 }
 
-// mergeHooks removes the hooks of worktree and, when agent is set, only that
-// Agent's hooks from file. When command is set it adds them again. It keeps
-// every other key and hook, and writes nothing when nothing changes.
-func mergeHooks(file, harness, worktree, agent, command string) (bool, error) {
+// mergeHooks removes the hooks of worktree that match (see isOurs) from file.
+// When command is set it adds them again. It keeps every other key and hook,
+// and writes nothing when nothing changes.
+func mergeHooks(file, harness, worktree string, match hookIdentity, command string) (bool, error) {
 	if target, err := stack.ResolvePath(file); err == nil {
 		file = target // a settings file kept in a dotfiles folder stays a link
 	}
@@ -852,7 +871,7 @@ func mergeHooks(file, harness, worktree, agent, command string) (bool, error) {
 	for event, groups := range hooks {
 		kept := []json.RawMessage{}
 		for _, group := range groups {
-			group, err := withoutOurs(group, worktree, agent)
+			group, err := withoutOurs(group, worktree, match)
 			if err != nil {
 				return false, fail(err.Error())
 			}
@@ -910,10 +929,9 @@ func mergeHooks(file, harness, worktree, agent, command string) (bool, error) {
 	return true, nil
 }
 
-// withoutOurs drops the worktree's a-stack hooks, and when agent is set only
-// that Agent's hooks, from one matcher group. It returns nil when no hook is
-// left in it.
-func withoutOurs(raw json.RawMessage, worktree, agent string) (json.RawMessage, error) {
+// withoutOurs drops the worktree's a-stack hooks that match (see isOurs) from
+// one matcher group. It returns nil when no hook is left in it.
+func withoutOurs(raw json.RawMessage, worktree string, match hookIdentity) (json.RawMessage, error) {
 	group := map[string]json.RawMessage{}
 	var list []json.RawMessage
 	if json.Unmarshal(raw, &group) != nil || json.Unmarshal(group["hooks"], &list) != nil {
@@ -925,7 +943,7 @@ func withoutOurs(raw json.RawMessage, worktree, agent string) (json.RawMessage, 
 		var hook struct {
 			Command string `json:"command"`
 		}
-		if json.Unmarshal(h, &hook) == nil && isOurs(hook.Command, worktree, agent) {
+		if json.Unmarshal(h, &hook) == nil && isOurs(hook.Command, worktree, match) {
 			continue
 		}
 
