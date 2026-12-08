@@ -255,10 +255,16 @@ func mailCheck(ctx context.Context, client *stack.Client, r stack.MailCheckReque
 	}
 
 	// Own mail is matched by the authenticated Agent ID: names can change,
-	// and the Operator's mail has no sender ID.
-	session, err := inspectSession(ctx, client, r.Context)
-	if err != nil {
-		return nil, err
+	// and the Operator's mail has no sender ID. Hook peeks skip this lookup
+	// to stay within the hook deadline; the nudge leaves out own mail itself.
+	self := ""
+	if !r.Peek {
+		session, err := inspectSession(ctx, client, r.Context)
+		if err != nil {
+			return nil, err
+		}
+
+		self = session.YourAgentID
 	}
 
 	cursors := r.Cursors
@@ -269,7 +275,7 @@ func mailCheck(ctx context.Context, client *stack.Client, r stack.MailCheckReque
 		task := mailCheckTask{MailPage: page}
 		task.Messages = []stack.MailMessage{}
 		for _, message := range page.Messages {
-			if session.YourAgentID != "" && message.SenderID == session.YourAgentID {
+			if self != "" && message.SenderID == self {
 				task.OwnSkipped++
 				continue
 			}
