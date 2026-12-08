@@ -439,10 +439,6 @@ var shims = map[string]struct{ path, content, header, name string }{
 	"opencode": {filepath.Join("plugins", "a-stack.js"), opencode.Plugin, opencode.Header, "OpenCode plugin"},
 }
 
-// shimsSupported is false on Windows, where the shims cannot run their
-// hooks: both start each hook command with /bin/sh.
-var shimsSupported = runtime.GOOS != "windows"
-
 // writeShim writes a harness's shim next to its hook list. On uninstall,
 // once the list has no hooks left, it removes the shim and the empty list.
 // It returns the shim's path and whether it changed it. It never touches
@@ -472,7 +468,12 @@ func writeShim(harness, list string, remove bool) (string, bool, error) {
 		return file, true, nil
 	}
 
-	if data, err := readHookSettings(list); err == nil {
+	data, err := readHookSettings(list)
+	if err != nil && !os.IsNotExist(err) {
+		return file, false, err // an unreadable list may still hold hooks, so keep the shim
+	}
+
+	if err == nil {
 		doc := map[string]json.RawMessage{}
 		if json.Unmarshal(data, &doc) != nil || doc["hooks"] != nil {
 			return file, false, nil // another folder's hooks still use it

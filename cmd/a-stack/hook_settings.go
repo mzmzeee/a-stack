@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -23,6 +24,10 @@ func harnessFlags(harness string) hookFlags {
 func (f hookFlags) selects(harness string) bool {
 	return map[string]bool{"claude": f.claude, "codex": f.codex, "pi": f.pi, "opencode": f.opencode}[harness]
 }
+
+// shimsSupported is false on Windows, where the shims cannot run their
+// hooks: both start each hook command with /bin/sh.
+var shimsSupported = runtime.GOOS != "windows"
 
 // projectHookSettings returns the project settings file of harness in dir:
 // Claude Code's settings.local.json, so it is not committed, or Codex's
