@@ -426,11 +426,11 @@ func (h *home) briefOrchestrator(ctx context.Context, client *stack.Client, row 
 
 	work := filepath.Join(filepath.Dir(credential), h.orchestrator+"-work")
 
-	hooks := "Hooks: in that folder, run " + install + " --claude (or --codex, --pi or --opencode for your harness) once. They work from the next start or resume of your session."
+	hooks := "Hooks: in that folder, run " + install + " --project --claude once; for another harness run it with --codex, --pi or --opencode and without --project. They work from the next start or resume of your session."
 	reachability := "Reachability: enroll your own hooks with me hook enroll and your harness flag, or bind in Herdr. Run me mail check --cursor-file /your/private/folder/mail.json at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it."
 	if runtime.GOOS == "windows" {
 		// Pi and OpenCode hooks need /bin/sh, and Herdr has no Windows support.
-		hooks = "Hooks: in that folder, run " + install + " --claude (or --codex for your harness) once. They work from the next start or resume of your session."
+		hooks = "Hooks: in that folder, run " + install + " --project --claude once; for Codex run it with --codex and without --project. They work from the next start or resume of your session."
 		reachability = "Reachability: enroll your own hooks with me hook enroll and your harness flag. Run me mail check --cursor-file /your/private/folder/mail.json at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it."
 	}
 

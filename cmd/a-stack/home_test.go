@@ -397,14 +397,15 @@ func TestCLINewHandsOffToOrchestrator(t *testing.T) {
 		t.Fatalf("brief does not lead with loading the skill: %s", got.Brief)
 	}
 
-	// The brief names the hook install for the agent's harness; a state
+	// The brief names the hook install for the agent's harness, with
+	// --project only for Claude Code, as the skill says; a state
 	// directory that is not the default goes into it. It names a private
 	// folder next to the credential instead of a temp folder. On Windows
 	// only --claude and --codex work, and Herdr is unavailable.
-	harness := " --claude (or --codex, --pi or --opencode"
+	harness := " --project --claude once; for another harness run it with --codex, --pi or --opencode and without --project"
 	want := []string{got.Credential, got.WorkspaceID, got.SessionID, "01-orch", "orchestrator reference", "Your private folder: " + filepath.Join(filepath.Dir(got.Credential), "01-orch-work")}
 	if runtime.GOOS == "windows" {
-		harness = " --claude (or --codex"
+		harness = " --project --claude once; for Codex run it with --codex and without --project"
 
 		for _, unwanted := range []string{"Herdr", "--pi", "--opencode", "mktemp -d"} {
 			if strings.Contains(got.Brief, unwanted) {

@@ -8,9 +8,18 @@ The release workflow uses the section of a version as the notes of its GitHub re
 
 Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy) before migrating schema 15 to 16. Allow the usual three-times-database free space. Older binaries cannot open schema 16; rollback requires the pre-migration copy and loses later changes. Previously submitted mentions conservatively consume their extra-notice allowance because older transfers may have discarded that history. Existing pane cooldowns are preserved.
 
+### Changed
+
+- Several Agents can have hooks in one folder. `hook install` replaces only the installing Agent's hooks there and keeps the others'. `hook uninstall --credential-file FILE` or `--agent ID` removes only that Agent's hooks; it matches the installed commands locally, so it works while the service is down. Without either, it still removes every Agent's hooks for the folder. `--name` needs `--credential-file`. Install and uninstall lock the settings file, so two concurrent installs keep both Agents' hooks.
+- `hook enroll` refuses unless `hook status` would show this Agent's hooks as installed for the folder: it names hooks of another Agent and hooks of an older credential, and asks for `hook install` first.
+- `mail check --cursor-file` leaves out your own messages, still moves the cursor past them, and counts them in `own_skipped`. Own mail is matched by the sender's Agent ID. A check without a cursor file still shows every message.
+- `a-stack new --orchestrator` names a private folder next to the credential and installs Claude Code hooks with `--project`. On Windows it offers only Claude Code and Codex hooks and has no Herdr clause.
+
 ### Fixed
 
 - Listing linked sessions retries only links that hit the shortened probe limit. On Windows, a full-length probe could time out a moment before the shared deadline and start a second round of probes against the offline links.
+- On Windows, Codex hook commands start with the PowerShell call operator `&`, so PowerShell runs them.
+- `hook status` and `hook enroll` read hook settings files over 1 MiB.
 - Local extra notices retain their allowance after a definite pre-input failure, such as a blocked pane or a process that cannot start. Successful, uncertain and crash-recovered extra attempts remain consumed.
 - Schema 16 upgrades accept unattached Agents with machine-only display metadata while still rejecting malformed or colliding attached runtimes. Shared-ingress bindings stay remote even when tagged devices supply no login attribution; hook-only enrollment and focus never probe their sockets on the server.
 - Transfers use format 2 and clear every imported runtime attachment, including same-machine bindings; Agents must bind or enroll afresh with the new credentials. Machine labels, consumed extra-notice budgets and pane cooldowns survive. Portable snapshots omit routing and relay proofs, while a source fingerprint fences lease, binding and hold changes before sealing. Both services must run matching schema and transfer formats.
@@ -18,6 +27,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 
 ### Added
 
+- `a-stack mcp --cursor-file FILE` keeps the `mail_check` read position in FILE, so the model handles no cursors. The server saves FILE only after its reply is written and refuses a `cursors` argument. New MCP tools: `task_reopen`, `mail_reply`, `mail_ack`, `task_claim` and `task_unclaim`.
 - Foreground `relay --config FILE [--once]` and local `herdr bind --relay --notices pane` enrollment. Explicit private credential lists, pinned local targets, persistent minimum intervals and bounded polling keep remote delivery off the server's Herdr; Windows refuses relay. Notification status identifies relay targets even without a server adapter.
 - Body-free per-Agent relay claim/begin/result API with one-use begin grants, machine-bound proof, durable cooldowns and explicit delivery ownership. Startup, lease expiry, rebinding and transfer sealing retire begun relay work as uncertain rather than retrying input.
 - `mail wait --cursor-file FILE` waits for addressed unread mail without advancing the cursor or marking mail read, with `--all`, a 30-minute default timeout (exit 5), gentle polling and rate-limit backoff. Orchestrators without notices can keep it running in a harness background tool. Finished and archived Tasks remain writable for descriptions, reports, references and mail; status and claim changes require reopening.

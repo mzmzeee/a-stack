@@ -321,12 +321,12 @@ Credential file: /home/you/.local/state/a-stack-agents/1UlNoilQZrq8U5grIzWxI7y57
 Workspace: 8Ubp93kvNiGHpt0jk2NKd8NDRo1zNPeghWeMVauM9zQ   Session: 1UlNoilQZrq8U5grIzWxI7y574ZB2dloXJl7yTEadt4
 Your name: 01-orchestrator   Your private folder: /home/you/.local/state/a-stack-agents/1UlNoilQZrq8U5grIzWxI7y574ZB2dloXJl7yTEadt4/01-orchestrator-work
 Work in: /home/you/code/my-project
-Hooks: in that folder, run a-stack hook install --credential-file '/home/you/.local/state/a-stack-agents/1UlNoilQZrq8U5grIzWxI7y574ZB2dloXJl7yTEadt4/01-orchestrator.json' --claude (or --codex, --pi or --opencode for your harness) once. They work from the next start or resume of your session.
+Hooks: in that folder, run a-stack hook install --credential-file '/home/you/.local/state/a-stack-agents/1UlNoilQZrq8U5grIzWxI7y574ZB2dloXJl7yTEadt4/01-orchestrator.json' --project --claude once; for another harness run it with --codex, --pi or --opencode and without --project. They work from the next start or resume of your session.
 Reachability: enroll your own hooks with me hook enroll and your harness flag, or bind in Herdr. Run me mail check --cursor-file /your/private/folder/mail.json at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it.
 Goal: <describe the goal>. Plan the Tasks, link each one to the Tasks it depends on, register an Agent for each Task that you hand out and brief each Agent.
 ```
 
-When run inside Herdr (`HERDR_ENV=1`), the brief also adds a `Herdr:` line with the hook-only binding command and integration recovery steps. Outside Herdr it omits that line. On Windows the brief offers only `--claude` or `--codex` and has no Herdr clause, because Pi and OpenCode hooks need `/bin/sh` and Herdr has no Windows support.
+When run inside Herdr (`HERDR_ENV=1`), the brief also adds a `Herdr:` line with the hook-only binding command and integration recovery steps. Outside Herdr it omits that line. On Windows the brief offers only `--project --claude` or `--codex` and has no Herdr clause, because Pi and OpenCode hooks need `/bin/sh` and Herdr has no Windows support.
 
 Replace the goal line, and run `a-stack skill install` once if your coding agent does not have the skill yet. The brief names the credential file only by its path.
 

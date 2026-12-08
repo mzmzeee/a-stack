@@ -60,19 +60,19 @@ Keep your mail cursor file and drafts in your private folder; create it if it do
 
 Hooks exist for Claude Code and Codex on every system, and for Pi and OpenCode only on Linux and macOS. Gemini CLI and other harnesses have none. Without hooks for your harness, skip this section: run `mail check` yourself between steps and before you stop, and say once in Task mail that you have no hooks.
 
-Two Agents can have hooks in the same folder: each Agent has its own set, and installing for one keeps the other's hooks. Installing again for the same Agent replaces only that Agent's hooks. `hook uninstall` with `--credential-file` removes only that Agent's hooks for the folder; without it, it removes every Agent's a-stack hooks for the folder.
+Two Agents can have hooks in the same folder: each Agent has its own set, and installing for one keeps the other's hooks. Installing again for the same Agent replaces only that Agent's hooks. `hook uninstall` with `--credential-file` (or `--agent ID`) removes only that Agent's hooks for the folder; without either, it removes every Agent's a-stack hooks for the folder.
 
 As a Claude Code subagent, never run `hook install` or `hook enroll`, unless your brief explicitly supplies the parent session and subagent IDs: the parent's enrollment never enrolls its subagents, and a subagent's enroll can bind the parent's native session to the subagent identity.
 
 Install AND enroll from your own native session, in the folder you work in:
 
-1. Install: `a-stack hook install --project --credential-file /path/to/02-worker.json --claude`. With `--project` the hooks go into this folder's `.claude/settings.local.json`, not into your global settings. Use `--codex` for Codex; use `--pi` or `--opencode` without `--project` for those harnesses; add `--state-dir` if given.
+1. Install: `a-stack hook install --project --credential-file /path/to/02-worker.json --claude`. With `--project` the hooks go into this folder's `.claude/settings.local.json`, not into your global settings. For Codex, Pi or OpenCode use `--codex`, `--pi` or `--opencode` without `--project`: Git does not ignore `.codex/hooks.json`, and the hooks name your private credential path. Add `--state-dir` if given.
 2. Enroll: `me hook enroll --claude` (use the same harness flag). This detects your native session ID from the harness environment. Without the flag it detects a single unambiguous harness. In Herdr, the successful bind below also enrolls, so it can replace this step.
 3. If detection reports missing metadata, use `me hook enroll --claude --native-session NATIVE_SESSION_ID`, or bind through Herdr. Use the native ID reported by the harness, never the a-stack Session ID. Do not invent an ID or look up another runtime's credentials. OpenCode may need this fallback because its session variable is not available in every version.
 
 Completion: enrollment prints success, and `me hook status` shows your enrollment as valid for this folder. Otherwise keep using your brief and ordinary CLI mail, and report the enrollment blocker. Installation alone is not enrollment. Resume and compaction retain enrollment; every new native session must enroll again. Hooks load from the next start/resume (Pi can `/reload`); tell the Operator if a reload is needed.
 
-When you have finished your last Task, remove your hooks with `a-stack hook uninstall --credential-file /path/to/02-worker.json` and the same `--project` and harness flag, in the same folder. Stale hooks otherwise run on every tool call of later sessions there.
+When you have finished your last Task, remove your hooks with `a-stack hook uninstall --credential-file /path/to/02-worker.json` and the same `--project`, harness flag and `--state-dir` as for install, in the same folder. Stale hooks otherwise run on every tool call of later sessions there.
 
 ## If you run inside Herdr
 
