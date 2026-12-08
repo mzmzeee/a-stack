@@ -103,6 +103,7 @@ func acceptedFlags(command string) string {
 		return " code json help "
 	}
 
+	harnessNames := strings.Join(harnesses, " ") // the hook harness flags
 	if command == "version" {
 		return " json help "
 	} else if command == "skill install" {
@@ -116,13 +117,13 @@ func acceptedFlags(command string) string {
 	} else if command == "hook" {
 		return " state-dir credential-file workspace session agent runtime-id no-stop-guard no-mail-nudge worktree harness help "
 	} else if command == "hook install" {
-		return " claude codex pi opencode project state-dir credential-file workspace session agent name runtime-id no-stop-guard no-mail-nudge worktree native-session native-agent json help "
+		return " " + harnessNames + " project state-dir credential-file workspace session agent name runtime-id no-stop-guard no-mail-nudge worktree native-session native-agent json help "
 	} else if command == "hook status" {
-		return " as claude codex pi opencode state-dir credential-file workspace session agent native-session native-agent json help "
+		return " as " + harnessNames + " state-dir credential-file workspace session agent native-session native-agent json help "
 	} else if command == "hook enroll" {
-		return " as claude codex pi opencode state-dir credential-file workspace session agent name runtime-id worktree native-session native-agent json help "
+		return " as " + harnessNames + " state-dir credential-file workspace session agent name runtime-id worktree native-session native-agent json help "
 	} else if command == "hook uninstall" {
-		return " claude codex pi opencode project state-dir credential-file workspace session agent name worktree json help "
+		return " " + harnessNames + " project state-dir credential-file workspace session agent name worktree json help "
 	} else if command == "service install" {
 		return " state-dir share json help "
 	} else if command == "service status" {
