@@ -228,11 +228,6 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 		err = json.Unmarshal([]byte(claims), &t.Claims)
 	}
 
-	t.Unassigned = t.AssigneeCount == 0
-	at := clockNow()
-	deriveArchive(&t, at)
-
-	t.Quiet = t.quiet(at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, failure("not_found", "Task not found in Session")
 	}
@@ -241,8 +236,16 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 		return t, storageError(err)
 	}
 
+	t.Unassigned = t.AssigneeCount == 0
+	at := clockNow()
+	deriveArchive(&t, at)
+	t.Quiet = t.quiet(at)
+
 	return t, nil
 }
+
+// done is true for a Finished or Cancelled Task.
+func (t Task) done() bool { return t.Progress == "finished" || t.Progress == "cancelled" }
 
 func taskInSession(ctx context.Context, tx *sql.Tx, id, session string) (Task, error) {
 	if !validToken(id) {
@@ -471,7 +474,6 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 		return 0, failure("invalid_input", fmt.Sprintf("at most %d prerequisites and %d assignees per Task create", MaxCreateLinks, MaxCreateLinks))
 	}
 
-	timestamp := now()
 	for i, prerequisite := range r.PrerequisiteIDs {
 		if slices.Contains(r.PrerequisiteIDs[:i], prerequisite) {
 			return 0, failure("invalid_input", "prerequisite "+prerequisite+" is given twice")
@@ -485,12 +487,7 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 			return 0, err
 		}
 
-		edge := opaqueID()
-		if _, err := tx.ExecContext(ctx, "INSERT INTO dependencies VALUES(?,?,?,?,?,?)", edge, r.SessionID, prerequisite, id, p.SubjectID, timestamp); err != nil {
-			return 0, err
-		}
-
-		if _, err := tx.ExecContext(ctx, "INSERT INTO graph_history(session_id,actor_id,action,edge_id,prerequisite_id,dependent_id,revision,received_at) VALUES(?,?,?,?,?,?,?,?)", r.SessionID, p.SubjectID, "add", edge, prerequisite, id, session.GraphRevision+1, timestamp); err != nil {
+		if err := writeEdge(ctx, tx, p, r.SessionID, "add", opaqueID(), prerequisite, id, session.GraphRevision+1); err != nil {
 			return 0, err
 		}
 	}
@@ -505,7 +502,7 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 			return 0, err
 		}
 
-		if _, err := tx.ExecContext(ctx, "INSERT INTO task_assignees VALUES(?,?,?,?,?)", id, agent, p.SubjectID, timestamp, r.SessionID); err != nil {
+		if err := addAssignee(ctx, tx, p, r.SessionID, id, agent); err != nil {
 			return 0, err
 		}
 
@@ -524,6 +521,11 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 	return revision, nil
 }
 
+func addAssignee(ctx context.Context, tx *sql.Tx, p Principal, session, task, agent string) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO task_assignees VALUES(?,?,?,?,?)", task, agent, p.SubjectID, now(), session)
+	return err
+}
+
 func taskRevision(expected int64, t Task) error {
 	err := expectedRevision(expected, t.Revision)
 	if e, ok := err.(*Error); ok && e.Code == "conflict" {
@@ -533,33 +535,8 @@ func taskRevision(expected int64, t Task) error {
 	return err
 }
 
-func taskChangeFields(action string, r TaskChangeRequest) error {
-	allowed := ""
-	switch action {
-	case "edit":
-		allowed = "title description ticket_ref"
-	case "assign", "unassign":
-		allowed = "agent_id"
-	case "status":
-		allowed = "progress reason summary"
-	case "reopen":
-		allowed = "reason"
-	case "archive", "unarchive":
-		allowed = ""
-	case "report":
-		allowed = "report"
-	case "attention.set":
-		allowed = "question"
-	case "attention.resolve":
-		allowed = "note"
-	case "reference.add":
-		allowed = "location reference_revision"
-	case "reference.remove":
-		allowed = "reference_id"
-	default:
-		return failure("invalid_input", "unknown Task action")
-	}
-
+// taskChangeFields refuses a request field that the action does not take.
+func taskChangeFields(allowed string, r TaskChangeRequest) error {
 	for key, present := range map[string]bool{"title": r.Title != nil, "description": r.Description != nil, "ticket_ref": r.TicketRef != nil, "agent_id": r.AgentID != "", "progress": r.Progress != "", "reason": r.Reason != "", "summary": r.Summary != "", "report": r.Report != nil, "question": r.Question != "", "note": r.Note != "", "location": r.Location != "", "reference_revision": r.ReferenceRevision != "", "reference_id": r.ReferenceID != ""} {
 		if present && !strings.Contains(" "+allowed+" ", " "+key+" ") {
 			return failure("invalid_input", "field does not apply to this Task action")
@@ -570,14 +547,16 @@ func taskChangeFields(action string, r TaskChangeRequest) error {
 }
 
 func (s *Store) ChangeTask(ctx context.Context, token, action string, r TaskChangeRequest) (Receipt, error) {
-	if err := taskChangeFields(action, r); err != nil {
+	a, ok := taskActions[action]
+	if !ok {
+		return Receipt{}, failure("invalid_input", "unknown Task action")
+	}
+
+	if err := taskChangeFields(a.fields, r); err != nil {
 		return Receipt{}, err
 	}
 
-	archiving := action == "archive" || action == "unarchive"
-	assigned := action != "edit" && action != "assign" && action != "unassign" && !archiving
-
-	return s.Mutate(ctx, token, operation(r.OperationID, "task."+action, r.SessionID, r), replayTask(assigned), func(ctx context.Context, tx *sql.Tx, p Principal) (Receipt, error) {
+	return s.Mutate(ctx, token, operation(r.OperationID, "task."+action, r.SessionID, r), replayTask(a.who == whoAssignee), func(ctx context.Context, tx *sql.Tx, p Principal) (Receipt, error) {
 		session, err := OpenSession(ctx, tx, p, r.Context)
 		if err != nil {
 			return Receipt{}, err
@@ -589,9 +568,9 @@ func (s *Store) ChangeTask(ctx context.Context, token, action string, r TaskChan
 		}
 
 		switch {
-		case assigned:
+		case a.who == whoAssignee:
 			err = RequireTaskAssignee(ctx, tx, p, task)
-		case archiving && p.Kind == OperatorCapability:
+		case a.who == whoOrchestratorOrOperator && p.Kind == OperatorCapability:
 		default:
 			err = RequireOrchestrator(p, session)
 		}
@@ -616,7 +595,7 @@ func (s *Store) ChangeTask(ctx context.Context, token, action string, r TaskChan
 		}
 
 		e := &taskEdit{ctx: ctx, tx: tx, p: p, r: r, action: action, task: task}
-		if err = taskActions[action](e); err != nil {
+		if err = a.run(e); err != nil {
 			return Receipt{}, err
 		}
 
@@ -664,20 +643,31 @@ type taskEdit struct {
 	change TaskChange
 }
 
-// taskActions has one function for each action that taskChangeFields accepts.
-var taskActions = map[string]func(*taskEdit) error{
-	"edit":              (*taskEdit).edit,
-	"assign":            (*taskEdit).assignment,
-	"unassign":          (*taskEdit).assignment,
-	"status":            (*taskEdit).status,
-	"reopen":            (*taskEdit).reopen,
-	"archive":           (*taskEdit).archive,
-	"unarchive":         (*taskEdit).unarchive,
-	"report":            (*taskEdit).report,
-	"attention.set":     (*taskEdit).ask,
-	"attention.resolve": (*taskEdit).resolve,
-	"reference.add":     (*taskEdit).addReference,
-	"reference.remove":  (*taskEdit).removeReference,
+// Who may run a Task action; the default is the Orchestrator.
+const (
+	whoOrchestrator           = ""
+	whoAssignee               = "assignee"
+	whoOrchestratorOrOperator = "orchestrator-or-operator"
+)
+
+// taskActions lists each Task change action: the request fields it takes, who
+// may run it and its function.
+var taskActions = map[string]struct {
+	fields, who string
+	run         func(*taskEdit) error
+}{
+	"edit":              {"title description ticket_ref", whoOrchestrator, (*taskEdit).edit},
+	"assign":            {"agent_id", whoOrchestrator, (*taskEdit).assignment},
+	"unassign":          {"agent_id", whoOrchestrator, (*taskEdit).assignment},
+	"status":            {"progress reason summary", whoAssignee, (*taskEdit).status},
+	"reopen":            {"reason", whoAssignee, (*taskEdit).reopen},
+	"archive":           {"", whoOrchestratorOrOperator, (*taskEdit).archive},
+	"unarchive":         {"", whoOrchestratorOrOperator, (*taskEdit).unarchive},
+	"report":            {"report", whoAssignee, (*taskEdit).report},
+	"attention.set":     {"question", whoAssignee, (*taskEdit).ask},
+	"attention.resolve": {"note", whoAssignee, (*taskEdit).resolve},
+	"reference.add":     {"location reference_revision", whoAssignee, (*taskEdit).addReference},
+	"reference.remove":  {"reference_id", whoAssignee, (*taskEdit).removeReference},
 }
 
 // setText stores body as a new text version of kind, unless it equals the
@@ -773,7 +763,7 @@ func (e *taskEdit) assignment() error {
 
 	var err error
 	if e.action == "assign" {
-		_, err = tx.ExecContext(ctx, "INSERT INTO task_assignees VALUES(?,?,?,?,?)", e.task.ID, r.AgentID, e.p.SubjectID, now(), r.SessionID)
+		err = addAssignee(ctx, tx, e.p, r.SessionID, e.task.ID, r.AgentID)
 	} else {
 		_, err = tx.ExecContext(ctx, "DELETE FROM task_assignees WHERE task_id=? AND agent_id=?", e.task.ID, r.AgentID)
 		if err == nil {
@@ -795,7 +785,7 @@ func (e *taskEdit) assignment() error {
 
 func (e *taskEdit) status() error {
 	r, task := e.r, &e.task
-	if task.Progress == "finished" || task.Progress == "cancelled" {
+	if task.done() {
 		return failure("conflict", "reopen the Task before another progress update")
 	}
 
@@ -837,7 +827,7 @@ func (e *taskEdit) status() error {
 	}
 
 	e.change.Progress = r.Progress
-	if r.Progress == "finished" || r.Progress == "cancelled" {
+	if task.done() {
 		task.EndedAt = now()
 
 		result, removeErr := e.tx.ExecContext(e.ctx, "DELETE FROM task_claims WHERE task_id=?", task.ID)
@@ -859,7 +849,7 @@ func (e *taskEdit) status() error {
 
 func (e *taskEdit) reopen() error {
 	task := &e.task
-	if task.Progress != "finished" && task.Progress != "cancelled" {
+	if !task.done() {
 		return failure("conflict", "only Finished or Cancelled Tasks can be reopened")
 	}
 
@@ -875,7 +865,7 @@ func (e *taskEdit) reopen() error {
 }
 
 func (e *taskEdit) archive() error {
-	if e.task.Progress != "finished" && e.task.Progress != "cancelled" {
+	if !e.task.done() {
 		return failure("conflict", "only Finished or Cancelled Tasks can be archived")
 	}
 
@@ -1008,18 +998,7 @@ func (e *taskEdit) removeReference() error {
 }
 
 func openQuestion(ctx context.Context, tx *sql.Tx, id string) (*Question, error) {
-	var q Question
-
-	err := tx.QueryRowContext(ctx, "SELECT id,task_id,question,asker_id,asked_at FROM task_questions WHERE task_id=? AND resolved_at IS NULL", id).Scan(&q.ID, &q.TaskID, &q.Question, &q.AskerID, &q.AskedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	return &q, nil
+	return scanQuestion(tx.QueryRowContext(ctx, "SELECT "+questionColumns+" FROM task_questions WHERE task_id=? AND resolved_at IS NULL", id))
 }
 
 const questionColumns = "id,task_id,question,asker_id,asked_at,note,COALESCE(resolver_id,''),COALESCE(resolved_at,''),COALESCE(actor_login,''),COALESCE(actor_name,'')"
@@ -1082,19 +1061,18 @@ func (s *Store) ChangeDependency(ctx context.Context, token, action string, r De
 		var id string
 
 		err = tx.QueryRowContext(ctx, "SELECT id FROM dependencies WHERE session_id=? AND prerequisite_id=? AND dependent_id=?", r.SessionID, r.PrerequisiteID, r.DependentID).Scan(&id)
+		found := err == nil
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return Receipt{}, err
 		}
 
 		if action == "add" {
-			if err == nil {
+			if found {
 				return Receipt{}, failure("conflict", "dependency already exists")
 			}
 
 			var cycle int
-
-			err = tx.QueryRowContext(ctx, cycleCheckSQL, r.DependentID, r.SessionID, r.PrerequisiteID).Scan(&cycle)
-			if err != nil {
+			if err = tx.QueryRowContext(ctx, cycleCheckSQL, r.DependentID, r.SessionID, r.PrerequisiteID).Scan(&cycle); err != nil {
 				return Receipt{}, err
 			}
 
@@ -1103,21 +1081,11 @@ func (s *Store) ChangeDependency(ctx context.Context, token, action string, r De
 			}
 
 			id = opaqueID()
-			_, err = tx.ExecContext(ctx, "INSERT INTO dependencies VALUES(?,?,?,?,?,?)", id, r.SessionID, r.PrerequisiteID, r.DependentID, p.SubjectID, now())
-		} else {
-			if errors.Is(err, sql.ErrNoRows) {
-				return Receipt{}, failure("not_found", "dependency not found")
-			}
-
-			_, err = tx.ExecContext(ctx, "DELETE FROM dependencies WHERE id=?", id)
+		} else if !found {
+			return Receipt{}, failure("not_found", "dependency not found")
 		}
 
-		if err != nil {
-			return Receipt{}, err
-		}
-
-		_, err = tx.ExecContext(ctx, "INSERT INTO graph_history(session_id,actor_id,action,edge_id,prerequisite_id,dependent_id,revision,received_at) VALUES(?,?,?,?,?,?,?,?)", r.SessionID, p.SubjectID, action, id, r.PrerequisiteID, r.DependentID, session.GraphRevision+1, now())
-		if err != nil {
+		if err = writeEdge(ctx, tx, p, r.SessionID, action, id, r.PrerequisiteID, r.DependentID, session.GraphRevision+1); err != nil {
 			return Receipt{}, err
 		}
 
@@ -1127,4 +1095,24 @@ func (s *Store) ChangeDependency(ctx context.Context, token, action string, r De
 
 		return Receipt{ResourceID: id, Revision: session.GraphRevision + 1, Outcome: action}, nil
 	})
+}
+
+// writeEdge adds or removes one dependency edge and records the change in
+// graph_history at the given graph revision.
+func writeEdge(ctx context.Context, tx *sql.Tx, p Principal, session, action, id, prerequisite, dependent string, revision int64) error {
+	timestamp := now()
+
+	var err error
+	if action == "add" {
+		_, err = tx.ExecContext(ctx, "INSERT INTO dependencies VALUES(?,?,?,?,?,?)", id, session, prerequisite, dependent, p.SubjectID, timestamp)
+	} else {
+		_, err = tx.ExecContext(ctx, "DELETE FROM dependencies WHERE id=?", id)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.ExecContext(ctx, "INSERT INTO graph_history(session_id,actor_id,action,edge_id,prerequisite_id,dependent_id,revision,received_at) VALUES(?,?,?,?,?,?,?,?)", session, p.SubjectID, action, id, prerequisite, dependent, revision, timestamp)
+	return err
 }

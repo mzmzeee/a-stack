@@ -127,7 +127,7 @@ type archiveMarkState struct {
 // stays visible); then the age rule (ended ArchiveAge ago or more).
 func deriveArchive(t *Task, at time.Time) {
 	t.Archived, t.ArchivedReason = false, ""
-	if t.Progress != "finished" && t.Progress != "cancelled" {
+	if !t.done() {
 		return
 	}
 

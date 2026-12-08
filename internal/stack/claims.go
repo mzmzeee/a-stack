@@ -3,6 +3,7 @@ package stack
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path"
 	"runtime"
 	"slices"
@@ -93,12 +94,12 @@ func (s *Store) ChangeClaims(ctx context.Context, token string, remove bool, r C
 			return Receipt{}, err
 		}
 
-		if task.Progress == "finished" || task.Progress == "cancelled" {
+		if task.done() {
 			return Receipt{}, failure("conflict", "reopen the Task before changing claims")
 		}
 
 		if len(r.Paths) == 0 || len(r.Paths) > MaxTaskClaims {
-			return Receipt{}, failure("invalid_input", "give 1–100 claim paths")
+			return Receipt{}, failure("invalid_input", fmt.Sprintf("give 1–%d claim paths", MaxTaskClaims))
 		}
 
 		paths := []string{}
@@ -133,7 +134,7 @@ func (s *Store) ChangeClaims(ctx context.Context, token string, remove bool, r C
 		}
 
 		if count > MaxTaskClaims {
-			return Receipt{}, failure("invalid_input", "a Task can claim at most 100 paths")
+			return Receipt{}, failure("invalid_input", fmt.Sprintf("a Task can claim at most %d paths", MaxTaskClaims))
 		}
 
 		if _, err = tx.ExecContext(ctx, "UPDATE tasks SET revision=revision+1,updated_by=?,updated_at=? WHERE id=?", p.SubjectID, now(), task.ID); err != nil {
@@ -232,10 +233,27 @@ func claimWarnings(ctx context.Context, tx *sql.Tx, workspace, task string) ([]C
 }
 
 func (s *Store) ReadClaims(ctx context.Context, token string, r TaskReadRequest) (TaskClaims, error) {
-	detail, err := s.ShowTask(ctx, token, r)
+	tx, _, session, err := s.readSessionTx(ctx, token, r.Context)
+	if err != nil {
+		return TaskClaims{}, err
+	}
+	defer tx.Rollback()
+
+	if err = pinReadRevision(r.ReadRevision, session); err != nil {
+		return TaskClaims{}, err
+	}
+
+	task, err := taskInSession(ctx, tx, r.TaskID, r.SessionID)
 	if err != nil {
 		return TaskClaims{}, err
 	}
 
-	return TaskClaims{ReadRevision: detail.ReadRevision, Claims: detail.Claims, Warnings: detail.ClaimWarnings}, nil
+	result := TaskClaims{ReadRevision: session.ReadRevision, Claims: task.Claims, Warnings: []ClaimWarning{}}
+	if len(task.Claims) > 0 {
+		if result.Warnings, err = claimWarnings(ctx, tx, r.WorkspaceID, task.ID); err != nil {
+			return TaskClaims{}, err
+		}
+	}
+
+	return result, nil
 }
