@@ -9,14 +9,9 @@ Claude Code, Codex, Pi and OpenCode can run a command on events in an agent's se
 
 ## Enrollment
 
-Hooks act only for an explicitly enrolled native harness session on this machine.
-A matching folder is not registration. An unrelated session gets no reminder,
-mail nudge, Stop guard, runtime observation or cache writes.
+Hooks act only for a native harness session that you enrolled on this machine. A matching folder does not count. A session that is not enrolled gets no reminder, mail nudge, Stop guard, runtime state or cache files.
 
-After installing the hooks, run `herdr bind` as the Agent from the hook working
-folder. A successful bind enrolls the native session verified by Herdr. Pi's
-session file header supplies its native session ID; the filename is not identity. This works for all four
-supported harnesses.
+With Herdr (Linux and macOS), install the hooks, then run `herdr bind` as the Agent from the hook working folder. A successful bind enrolls the native session that Herdr verified. This works for all four harnesses. For Pi, the native session ID comes from the header of the session file, not its filename.
 
 Without Herdr, install the hooks, then enroll from the Agent's own session:
 
@@ -26,8 +21,7 @@ a-stack --as agent --credential-file /path/to/02-worker.json hook enroll --claud
 me hook enroll --claude
 ```
 
-Choose `--claude`, `--codex`, `--pi` or `--opencode`. The command reads native
-metadata only when you explicitly ask to enroll:
+Choose `--claude`, `--codex`, `--pi` or `--opencode`. The command reads native metadata only when you ask it to enroll:
 
 | Harness | Native session metadata |
 | --- | --- |
@@ -36,49 +30,21 @@ metadata only when you explicitly ask to enroll:
 | Pi | `PI_SESSION_ID`, or the header of `PI_SESSION_FILE` |
 | OpenCode | `OPENCODE_SESSION_ID`, when supplied by the harness or its shell-env plugin |
 
-Without a harness flag, exactly one session variable must be present. When
-launching one harness from another, name the intended harness explicitly.
-Older harness versions and OpenCode installations may not expose these values.
-Missing or ambiguous metadata returns a clear error without enrollment. Use
-`me hook enroll --opencode --native-session NATIVE_SESSION_ID` with the ID
-reported by that harness, or bind through Herdr. Never use the a-stack Session
-ID. The command does not search transcripts, choose an identity by cwd or
-install config files.
+Without a harness flag, exactly one session variable must be present. When you start one harness from another, name the harness you mean. Older harness versions and OpenCode installations may not set these values. With missing or ambiguous metadata, the command fails and enrolls nothing. Then use `me hook enroll --opencode --native-session NATIVE_SESSION_ID` with the ID that the harness reports, or bind through Herdr. Never use the a-stack Session ID. The command does not search transcripts, choose an identity by the current folder or install config files.
 
-`hook install --claude --native-session NATIVE_SESSION_ID` still installs and
-enrolls in one command. Installing without enrollment is safe, including before
-launching an Agent, but its output tells the Agent to enroll. Ordinary CLI mail
-remains available from its brief while hooks are silent.
+`hook install --claude --native-session NATIVE_SESSION_ID` installs and enrolls in one command. You can install without enrollment, also before you start an Agent; the output then tells the Agent to enroll. While the hooks are silent, the Agent still gets mail with the CLI commands from its brief.
 
-Resume and compaction retain the same native ID and enrollment. A new session,
-fork or replacement needs explicit enrollment. Each Agent has one local
-enrollment at a time; replacing it stops the previous session's hooks. An
-attach or rebind changes the Agent's identity revision and invalidates old
-enrollment. Ordinary runtime observations do not change that revision.
+Resume and compaction keep the same native ID and enrollment. A new session, a fork or a replacement must enroll again. Each Agent has one local enrollment at a time; a new one stops the hooks of the previous session. An attach or rebind changes the Agent's identity revision, and the old enrollment stops working. Ordinary runtime observations do not change that revision.
 
-Enrollment is a private local cache file, `enrollment`, beside the Agent's hook
-cursors. It records the machine marker, credential fingerprint, native session,
-harness, canonical folder and Agent identity revision. The machine marker is
-random and stored in the parent hook cache folder. Keep this cache local; do not
-sync it between machines. Removing it safely disables hooks until enrollment.
-Before acting, hooks authenticate and check the current Agent revision and open
-Session. No database migration is needed.
+Enrollment is a private local cache file, `enrollment`, next to the Agent's hook cursors. It records the machine marker, credential fingerprint, native session, harness, canonical folder and Agent identity revision. The machine marker is random and is kept in the parent hook cache folder. Keep this cache on this machine; do not sync it to other machines. If you delete it, the hooks stay silent until the Agent enrolls again. Before they act, hooks authenticate and check the current Agent revision and that the Session is open.
 
-Update/refresh adds the harness identifier to recognized released hook commands
-in user settings and the current project settings. It preserves foreign commands,
-extra settings and linked files. The refresh prints a one-time migration message
-when it changes commands; JSON output carries it in `warnings`, including the
-updater handoff. Each Agent then runs `me hook enroll` or binds through Herdr.
-Refresh also saves a private pending-enrollment marker keyed by the Agent credential and hook worktree. This survives old updaters that discard the JSON warning. Explicit Agent commands such as `me session inspect`, `me mail check` and `me task show` print one short reminder per invocation on stderr until enrollment succeeds. They do not choose an Agent by the current folder or change stdout JSON. Enrollment clears the markers for that credential and worktree, including unused harnesses installed by default; it leaves other worktrees and credentials alone. Hook events never print this diagnostic.
+`a-stack update` and `update --refresh` add the harness name to recognized released hook commands in the user settings and the current project settings. They keep foreign commands, other settings and linked files. When the refresh changes commands, it prints a one-time migration message; JSON output carries it in `warnings`, also through the updater handoff. Each Agent then runs `me hook enroll` or binds through Herdr. The refresh also saves a private pending-enrollment marker for each Agent credential and hook worktree, so an old updater that drops the JSON warning cannot hide it. Until enrollment succeeds, explicit Agent commands such as `me session inspect`, `me mail check` and `me task show` print one short reminder on stderr each time they run. They do not choose an Agent by the current folder or change the JSON on stdout. Enrollment clears the markers for that credential and worktree, including those of harnesses installed by default and not used; it leaves other worktrees and credentials alone. Hook events never print this reminder.
 
-After a Session share or unshare, installed hook commands point to the new credentials, but native enrollment does not migrate. Every Agent must bind or enroll afresh; the old enrollment remains tied to its old credential and is not sufficient for the imported Agent.
+After a Session share or unshare, installed hook commands point to the new credentials, but the native enrollment does not move with them. Every Agent must bind or enroll again; the old enrollment belongs to the old credential and does not work for the imported Agent.
 
-Use `me hook status` (or `--json`) to inspect this Agent’s recognized installed commands in user settings, the current project, and worktrees known from local enrollment or migration records. It reports each harness and worktree, whether commands have the new tag, whether the Agent enrollment is still valid, and whether the current native session matches. Missing native metadata is reported as unknown, not as enrollment; pass a harness flag and `--native-session ID` to check an explicit session. Status requires Agent credentials and a reachable service, does not enroll, and does not verify the harness has loaded or trusted its hooks.
+Use `me hook status` (or `--json`) to see this Agent's recognized hook commands in the user settings, the current project, and the worktrees named in local enrollment or migration records. For each harness and worktree, it shows whether the commands have the harness name, whether the Agent's enrollment is still valid, and whether the current native session matches. Without native metadata, it shows the session as unknown, not as enrolled; to check a session, pass a harness flag and `--native-session ID`. Status needs an Agent credential and a running service. It does not enroll, and it does not check that the harness has loaded or trusted its hooks.
 
-For edited commands, renamed binaries or settings in other project folders,
-run `hook install` again with the harness flag, then enroll. Legacy hooks without
-that identifier stay silent. Hooks for home or a
-folder above it are also silent at runtime, even if installed by an older release.
+For edited commands, renamed binaries or settings in other project folders, run `hook install` again with the harness flag, then enroll. Older hooks without the harness name stay silent. Hooks for your home folder or a folder above it are also silent, even if an older release installed them.
 
 ## Install
 
@@ -108,7 +74,7 @@ By default the command writes the user settings of Claude Code and Codex. With `
 | Pi | `~/.pi/agent/a-stack-hooks.json` and `~/.pi/agent/extensions/a-stack.ts` (or in `$PI_CODING_AGENT_DIR`) | none |
 | OpenCode | `~/.config/opencode/a-stack-hooks.json` and `~/.config/opencode/plugins/a-stack.js` (or in `$XDG_CONFIG_HOME/opencode`, or in `$OPENCODE_CONFIG_DIR`) | none |
 
-`--claude`, `--codex`, `--pi` or `--opencode` writes only those you name; `--pi` or `--opencode` alone leaves Claude Code and Codex out. With `--project` the files are in the current folder. For Claude Code that is `settings.local.json`, which is not meant to be committed, because the hooks name a private credential path. Codex has no such local file: `.codex/hooks.json` holds the same credential path, so add it to `.gitignore`, or install the Codex hooks without `--project`. Several Agents can have hooks in the same user settings and in the same folder, one set per folder and Agent: installing for a second Agent in a folder keeps the first Agent's hooks there. Installing again for the same Agent replaces only that Agent's hooks. On Windows, Claude Code runs hook commands in Git Bash, so Git for Windows must be installed; Pi and OpenCode hooks need `/bin/sh` and are refused there.
+`--claude`, `--codex`, `--pi` or `--opencode` writes only those you name; `--pi` or `--opencode` alone leaves Claude Code and Codex out. With `--project` the files are in the current folder. For Claude Code that is `settings.local.json`, which is not meant to be committed, because the hooks name a private credential path. Codex has no such local file: `.codex/hooks.json` holds the same credential path, so add it to `.gitignore`, or install the Codex hooks without `--project`. Several Agents can have hooks in the same user settings and in the same folder, one set per folder and Agent: installing for a second Agent in a folder keeps the first Agent's hooks there. Installing again for the same Agent replaces only that Agent's hooks. On Windows, Claude Code runs hook commands in Git Bash, so Git for Windows must be installed. Codex runs them in PowerShell; a-stack starts each Codex hook command with `&` so that PowerShell runs it. Pi and OpenCode hooks need `/bin/sh` and are refused on Windows.
 
 The command keeps every other setting and hook in the file. It replaces only the a-stack hooks of the same folder and Agent, so you can run it again after a change. It rewrites the file with sorted keys and two-space indents. When the file is a link, it writes the file the link points to. It refuses a file that is not a JSON object.
 
@@ -158,7 +124,7 @@ Every enrolled hook checks the open Session and current Agent identity revision 
 
 A Claude Code subagent's hook input names the parent's session, its own folder as `cwd`, and its `agent_id`. Measured with Claude Code 2.1.310: a subagent started with `isolation: "worktree"` reports its new worktree, `.claude/worktrees/agent-ID` below the parent's folder, and a subagent without it reports the parent's folder, also after a `cd` in its shell. So a subagent's events, `SubagentStart`, its tool calls and `SubagentStop`, reach the hooks of every folder that holds its own.
 
-An event with `agent_id` counts only when that exact parent-session/subagent pair was explicitly enrolled, and only in the exact enrolled folder. To enroll one, use `hook install --claude --native-session PARENT_SESSION_ID --native-agent SUBAGENT_ID`. Parent enrollment never enrolls its subagents. A parent visiting the worker’s folder never becomes the worker. The old `.main` and `.away` markers no longer decide identity. Each enrolled subagent still has its own cursor and Stop guard marker.
+An event with `agent_id` counts only when that exact parent-session/subagent pair was explicitly enrolled, and only in the exact enrolled folder. To enroll one, use `hook install --claude --native-session PARENT_SESSION_ID --native-agent SUBAGENT_ID`. Parent enrollment never enrolls its subagents. A parent visiting the worker’s folder never becomes the worker. Each enrolled subagent still has its own cursor and Stop guard marker.
 
 Claude Code reads hooks when a session starts, for the session and its subagents: hooks added during a session ran only after `claude --continue`. A worktree that Claude Code makes for a subagent is new, so no hooks were installed for it at that time. In practice a Claude Code subagent gets no a-stack hooks of its own, and the rule above keeps the parent's hooks from acting for it. `SubagentStart` and `SubagentStop` count for a subagent whose worktree had hooks when the parent session started or resumed.
 
