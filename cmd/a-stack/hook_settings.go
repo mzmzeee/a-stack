@@ -24,6 +24,14 @@ func (f hookFlags) selects(harness string) bool {
 	return map[string]bool{"claude": f.claude, "codex": f.codex, "pi": f.pi, "opencode": f.opencode}[harness]
 }
 
+// projectHookSettings returns the project settings file of harness in dir:
+// Claude Code's settings.local.json, so it is not committed, or Codex's
+// hooks.json. Other harnesses have no project hooks.
+func projectHookSettings(dir, harness string) (string, bool) {
+	name, ok := map[string]string{"claude": filepath.Join(".claude", "settings.local.json"), "codex": filepath.Join(".codex", "hooks.json")}[harness]
+	return filepath.Join(dir, name), ok
+}
+
 // harnessHookCommand tags command with its harness. Codex on Windows runs
 // hook commands in PowerShell, which needs the call operator & to run a
 // quoted program path.

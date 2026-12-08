@@ -82,12 +82,8 @@ func installedHooks(harness string, roots []string) ([]installedHook, error) {
 
 	files := []string{settings[harness]}
 	for _, root := range roots {
-		switch {
-		case root == "":
-		case harness == "claude":
-			files = append(files, filepath.Join(root, ".claude", "settings.local.json"))
-		case harness == "codex":
-			files = append(files, filepath.Join(root, ".codex", "hooks.json"))
+		if file, ok := projectHookSettings(root, harness); root != "" && ok {
+			files = append(files, file)
 		}
 	}
 

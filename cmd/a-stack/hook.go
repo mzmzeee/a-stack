@@ -377,12 +377,10 @@ func hookSettings(f hookFlags, project bool) (map[string]string, error) {
 			return nil, invalid("cannot read the current folder")
 		}
 
-		if both || f.claude {
-			files["claude"] = filepath.Join(dir, ".claude", "settings.local.json")
-		}
-
-		if both || f.codex {
-			files["codex"] = filepath.Join(dir, ".codex", "hooks.json")
+		for _, harness := range harnesses {
+			if file, ok := projectHookSettings(dir, harness); ok && (both || f.selects(harness)) {
+				files[harness] = file
+			}
 		}
 
 		return files, nil
