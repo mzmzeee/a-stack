@@ -85,11 +85,13 @@ func runPicker(ctx context.Context, in, out *os.File, p *picker, home string) (s
 	}
 	defer func() {
 		clear()
-		_, _ = io.WriteString(out, "\x1b[?25h")
+		_, _ = io.WriteString(out, "\x1b[?25h\x1b[?7h")
 		setTermios(in.Fd(), &saved)
 	}()
 
-	_, _ = io.WriteString(out, "\x1b[?25l")
+	// Hide the cursor and turn off autowrap: a row of wide characters is
+	// clipped, not wrapped, so clear moves up exactly the lines it drew.
+	_, _ = io.WriteString(out, "\x1b[?25l\x1b[?7l")
 	for {
 		width, height := terminalSize(out)
 		clear()
@@ -114,7 +116,7 @@ func runPicker(ctx context.Context, in, out *os.File, p *picker, home string) (s
 		case s := <-signals:
 			clear()
 			drawn = 0
-			_, _ = io.WriteString(out, "\x1b[?25h")
+			_, _ = io.WriteString(out, "\x1b[?25h\x1b[?7h")
 			setTermios(in.Fd(), &saved)
 			signal.Stop(signals)
 
