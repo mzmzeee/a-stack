@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -110,4 +111,118 @@ func settingsReadError(file string, err error) error {
 	}
 
 	return &stack.Error{Code: "storage_unavailable", Message: "cannot read " + printable(file) + ": " + err.Error()}
+}
+
+// linkedPath reports whether file or a folder above it is a symlink.
+func linkedPath(file string) (bool, error) {
+	for dir := file; ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return false, err
+		}
+
+		if info.Mode()&os.ModeSymlink != 0 {
+			return true, nil
+		}
+
+		if filepath.Dir(dir) == dir {
+			return false, nil
+		}
+	}
+}
+
+// rewriteHookCommands replaces each hook command in file with what rewrite
+// returns for it; "" keeps the command. It holds the lock of install and
+// uninstall, so it never drops the hooks they write at the same time. It
+// leaves a missing, linked or malformed file alone and keeps every other key.
+func rewriteHookCommands(file string, rewrite func(command string) (string, error)) (bool, error) {
+	info, err := os.Lstat(file)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if !info.Mode().IsRegular() {
+		return false, nil
+	}
+
+	release, err := lockHookSettings()
+	if err != nil {
+		return false, err
+	}
+	defer release()
+
+	if linked, err := linkedPath(file); err != nil || linked {
+		return false, err
+	}
+
+	data, err := readHookSettings(file)
+	if err != nil {
+		return false, err
+	}
+
+	var doc, events map[string]json.RawMessage
+	if json.Unmarshal(data, &doc) != nil || json.Unmarshal(doc["hooks"], &events) != nil {
+		return false, nil
+	}
+
+	changed := false
+	for event, raw := range events {
+		var groups []map[string]json.RawMessage
+		if json.Unmarshal(raw, &groups) != nil {
+			continue
+		}
+
+		eventChanged := false
+		for _, group := range groups {
+			var hooks []map[string]json.RawMessage
+			if json.Unmarshal(group["hooks"], &hooks) != nil {
+				continue
+			}
+
+			groupChanged := false
+			for _, hook := range hooks {
+				var kind, command string
+				if json.Unmarshal(hook["type"], &kind) != nil || kind != "command" || json.Unmarshal(hook["command"], &command) != nil {
+					continue
+				}
+
+				updated, err := rewrite(command)
+				if err != nil {
+					return false, err
+				}
+
+				if updated != "" && updated != command {
+					hook["command"], _ = json.Marshal(updated)
+					groupChanged = true
+				}
+			}
+
+			if groupChanged {
+				group["hooks"], _ = json.Marshal(hooks)
+				eventChanged = true
+			}
+		}
+
+		if eventChanged {
+			events[event], _ = json.Marshal(groups)
+			changed = true
+		}
+	}
+
+	if !changed {
+		return false, nil
+	}
+
+	doc["hooks"], _ = json.Marshal(events)
+
+	data, err = json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return false, err
+	}
+
+	return true, writeAtomic(file, append(data, '\n'), info.Mode().Perm())
 }

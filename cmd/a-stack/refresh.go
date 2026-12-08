@@ -66,19 +66,8 @@ func refreshFile(file, name string, content []byte) (bool, error) {
 		return false, nil
 	}
 
-	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
-		info, err := os.Lstat(dir)
-		if err != nil {
-			return false, err
-		}
-
-		if info.Mode()&os.ModeSymlink != 0 {
-			return false, nil
-		}
-
-		if filepath.Dir(dir) == dir {
-			break
-		}
+	if linked, err := linkedPath(file); err != nil || linked {
+		return false, err
 	}
 
 	old, err := os.ReadFile(file)

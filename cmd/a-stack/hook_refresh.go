@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -52,121 +51,17 @@ func refreshedHookCommand(command, harness, goos string) string {
 	return ""
 }
 
+// refreshHookCommands brings the a-stack hook commands of harness in file to
+// their current form, and marks each migrated released command as pending
+// enrollment.
 func refreshHookCommands(file, harness string) (bool, error) {
-	info, err := os.Lstat(file)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-
-	if err != nil {
-		return false, err
-	}
-
-	if !info.Mode().IsRegular() {
-		return false, nil
-	}
-
-	// Hold the lock of install and uninstall, so a refresh never drops the
-	// hooks they write at the same time.
-	release, err := lockHookSettings()
-	if err != nil {
-		return false, err
-	}
-	defer release()
-
-	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
-		entry, err := os.Lstat(dir)
-		if err != nil {
-			return false, err
+	return rewriteHookCommands(file, func(command string) (string, error) {
+		updated := refreshedHookCommand(command, harness, runtime.GOOS)
+		if updated != "" && legacyHookCommand(command) {
+			id, _ := installedHookIdentity(command, harness)
+			return updated, markHookPending(id)
 		}
 
-		if entry.Mode()&os.ModeSymlink != 0 {
-			return false, nil
-		}
-
-		if filepath.Dir(dir) == dir {
-			break
-		}
-	}
-
-	data, err := readHookSettings(file)
-	if err != nil {
-		return false, err
-	}
-
-	var doc map[string]json.RawMessage
-	if json.Unmarshal(data, &doc) != nil {
-		return false, nil
-	}
-
-	var events map[string]json.RawMessage
-	if json.Unmarshal(doc["hooks"], &events) != nil {
-		return false, nil
-	}
-
-	changed := false
-	for _, event := range hookEvents {
-		var groups []map[string]json.RawMessage
-		if json.Unmarshal(events[event.event], &groups) != nil {
-			continue
-		}
-
-		eventChanged := false
-		for _, group := range groups {
-			var hooks []map[string]json.RawMessage
-			if json.Unmarshal(group["hooks"], &hooks) != nil {
-				continue
-			}
-
-			groupChanged := false
-			for _, hook := range hooks {
-				var kind, command string
-				if json.Unmarshal(hook["type"], &kind) != nil || kind != "command" || json.Unmarshal(hook["command"], &command) != nil {
-					continue
-				}
-
-				updated := refreshedHookCommand(command, harness, runtime.GOOS)
-				if updated == "" {
-					continue
-				}
-
-				if legacyHookCommand(command) {
-					id, _ := installedHookIdentity(command, harness)
-					if err := markHookPending(id); err != nil {
-						return false, err
-					}
-				}
-
-				hook["command"], _ = json.Marshal(updated)
-				groupChanged = true
-			}
-
-			if groupChanged {
-				group["hooks"], _ = json.Marshal(hooks)
-				eventChanged = true
-			}
-		}
-
-		if eventChanged {
-			events[event.event], _ = json.Marshal(groups)
-			changed = true
-		}
-	}
-
-	if !changed {
-		return false, nil
-	}
-
-	doc["hooks"], _ = json.Marshal(events)
-
-	data, err = json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return false, err
-	}
-
-	if err = writeAtomic(file, append(data, '\n'), info.Mode().Perm()); err != nil {
-		return false, err
-	}
-
-	return true, nil
+		return updated, nil
+	})
 }

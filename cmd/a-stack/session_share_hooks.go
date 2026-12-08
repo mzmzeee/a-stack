@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -196,46 +195,20 @@ func migrateShareHooks(agents map[string]shareAgent, source, dest stack.Context)
 	}
 
 	for file, hooks := range files {
-		info, e := os.Lstat(file)
-		if e != nil {
-			return e
-		}
-
-		if !info.Mode().IsRegular() {
-			return invalid("unsafe hook settings file")
-		}
-
-		for parent := filepath.Dir(file); ; parent = filepath.Dir(parent) {
-			entry, e := os.Lstat(parent)
-			if e != nil {
-				return e
-			}
-
-			if entry.Mode()&os.ModeSymlink != 0 {
-				return invalid("hook settings path contains a symlink")
-			}
-
-			if filepath.Dir(parent) == parent {
-				break
-			}
-		}
-
-		data, e := readHookSettings(file)
-		if e != nil {
-			return e
-		}
-
+		replaced := map[string]string{}
 		for _, hook := range hooks {
 			agent := agents[hook.Identity.agent]
 			command := strings.Replace(hook.Command, "--credential-file "+quotePath(agent.Old), "--credential-file "+quotePath(agent.New), 1)
-			command = strings.Replace(command, "--workspace "+source.WorkspaceID, "--workspace "+dest.WorkspaceID, 1)
-			before, _ := json.Marshal(hook.Command)
-			after, _ := json.Marshal(command)
-			data = bytes.ReplaceAll(data, before, after)
+			replaced[hook.Command] = strings.Replace(command, "--workspace "+source.WorkspaceID, "--workspace "+dest.WorkspaceID, 1)
 		}
 
-		if e = writeAtomic(file, data, info.Mode().Perm()); e != nil {
-			return e
+		// hook install writes through a linked settings file, so this follows it too.
+		if target, err := stack.ResolvePath(file); err == nil {
+			file = target
+		}
+
+		if _, err := rewriteHookCommands(file, func(command string) (string, error) { return replaced[command], nil }); err != nil {
+			return err
 		}
 	}
 

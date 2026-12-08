@@ -181,3 +181,49 @@ func TestCLIShareUnshareRequiresFreshEnrollment(t *testing.T) {
 }
 
 func homeForShareTest(f *team) *home { return &home{state: f.state, cwd: f.project} }
+
+// A settings file kept in a dotfiles folder stays a link through hook install,
+// so the share repoints its hooks through the link too, and a rerun succeeds.
+func TestShareMigratesHooksThroughLinkedSettings(t *testing.T) {
+	f := newTeam(t)
+	home := hookHome(t)
+	t.Chdir(f.project)
+
+	target := filepath.Join(t.TempDir(), "dotfiles", "claude-settings.json")
+	settings := filepath.Join(home, ".claude", "settings.json")
+	if os.MkdirAll(filepath.Dir(target), 0o700) != nil || os.WriteFile(target, []byte(`{"model":"keep"}`), 0o600) != nil || os.MkdirAll(filepath.Dir(settings), 0o700) != nil {
+		t.Fatal("dotfiles fixture")
+	}
+
+	if err := os.Symlink(target, settings); err != nil {
+		t.Skip("symlink unavailable")
+	}
+
+	if _, errout, code := f.run("", "hook", "install", "--claude", "--credential-file", f.workerFile); code != 0 {
+		t.Fatalf("install: %s", errout)
+	}
+
+	moved := f.workerFile + ".transfer.json"
+	agents := map[string]shareAgent{f.worker: {Old: f.workerFile, New: moved}}
+	source := stack.Context{WorkspaceID: f.workspace, SessionID: f.session}
+	dest := stack.Context{WorkspaceID: strings.Repeat("D", 43), SessionID: f.session}
+
+	for range 2 {
+		if err := migrateShareHooks(agents, source, dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if info, err := os.Lstat(settings); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("settings no longer a link", err)
+	}
+
+	stop := commands(readSettings(t, target), "Stop")
+	if len(stop) != 1 || !strings.Contains(stop[0], "--credential-file "+quotePath(moved)) || !strings.Contains(stop[0], "--workspace "+dest.WorkspaceID) {
+		t.Fatalf("hooks not repointed: %q", stop)
+	}
+
+	if data, err := os.ReadFile(target); err != nil || !strings.Contains(string(data), `"model": "keep"`) {
+		t.Fatal("other settings lost", err)
+	}
+}
