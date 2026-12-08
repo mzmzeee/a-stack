@@ -33,6 +33,7 @@ func checkPrivate(info os.FileInfo, directory bool) error {
 	if !ok || attributes.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0 || (directory && !info.IsDir()) || (!directory && !info.Mode().IsRegular()) {
 		return failure("invalid_input", "state and credential paths must be plain files and folders, not links")
 	}
+
 	return nil
 }
 
@@ -41,6 +42,7 @@ func createFile(path string, write bool, share uint32) (*os.File, error) {
 	if write {
 		access, disposition = syscall.GENERIC_READ|syscall.GENERIC_WRITE, syscall.OPEN_ALWAYS
 	}
+
 	return openWindowsFile(path, access, disposition, share)
 }
 
@@ -53,22 +55,28 @@ func openWindowsFile(path string, access, disposition, share uint32) (*os.File, 
 	if err != nil {
 		return nil, err
 	}
+
 	h, err := syscall.CreateFile(p, access, share, nil, disposition, syscall.FILE_ATTRIBUTE_NORMAL|syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return nil, err
 	}
+
 	f := os.NewFile(uintptr(h), path)
+
 	info, err := f.Stat()
 	if err == nil {
 		err = checkPrivate(info, false)
 	}
+
 	if err == nil {
 		err = checkPrivateHandle(f)
 	}
+
 	if err != nil {
 		f.Close()
 		return nil, err
 	}
+
 	return f, nil
 }
 
@@ -85,17 +93,21 @@ func lockFile(path string) (*os.File, error) {
 	if errors.Is(err, errorSharingViolation) {
 		return nil, ErrStateOwned
 	}
+
 	if err != nil {
 		return nil, storageError(err)
 	}
+
 	info, err := f.Stat()
 	if err == nil {
 		err = checkPrivate(info, false)
 	}
+
 	if err != nil {
 		f.Close()
 		return nil, err
 	}
+
 	return f, nil
 }
 
@@ -115,37 +127,46 @@ func MkdirPrivate(dir string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return err
 	}
+
 	token, err := syscall.OpenCurrentProcessToken()
 	if err != nil {
 		return err
 	}
 	defer token.Close()
+
 	user, err := token.GetTokenUser()
 	if err != nil {
 		return err
 	}
+
 	sid, err := user.User.Sid.String()
 	if err != nil {
 		return err
 	}
+
 	sddl, err := syscall.UTF16PtrFromString(privateSDDL(sid))
 	if err != nil {
 		return err
 	}
+
 	var descriptor uintptr
 	if r, _, e := procConvertStringSD.Call(uintptr(unsafe.Pointer(sddl)), 1, uintptr(unsafe.Pointer(&descriptor)), 0); r == 0 {
 		return e
 	}
+
 	defer syscall.LocalFree(syscall.Handle(descriptor))
+
 	p, err := syscall.UTF16PtrFromString(dir)
 	if err != nil {
 		return err
 	}
+
 	sa := syscall.SecurityAttributes{SecurityDescriptor: descriptor}
 	sa.Length = uint32(unsafe.Sizeof(sa))
 	if err = syscall.CreateDirectory(p, &sa); errors.Is(err, syscall.ERROR_ALREADY_EXISTS) {
 		return checkPrivateDirectory(dir)
 	}
+
 	return err
 }
 
@@ -155,6 +176,7 @@ func defaultStateRoot() (string, error) {
 	if root := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(root) {
 		return root, nil
 	}
+
 	return "", failure("invalid_input", "LOCALAPPDATA is not set; give --state-dir")
 }
 
@@ -175,9 +197,11 @@ func diskFree(path string) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
+
 	var free uint64
 	if r, _, e := procGetDiskFreeSpaceExW.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), 0, 0); r == 0 {
 		return 0, e
 	}
+
 	return free, nil
 }

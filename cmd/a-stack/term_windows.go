@@ -54,6 +54,7 @@ func setConsoleMode(h syscall.Handle, mode uint32) error {
 	if r, _, e := procSetConsoleMode.Call(uintptr(h), uintptr(mode)); r == 0 {
 		return e
 	}
+
 	return nil
 }
 
@@ -72,6 +73,7 @@ func terminalSize(f *os.File) (int, int) {
 	if r, _, _ := procGetConsoleScreenBufferInfo.Call(f.Fd(), uintptr(unsafe.Pointer(&info))); r == 0 || info.window[2] <= info.window[0] {
 		return 80, 24
 	}
+
 	return int(info.window[2]-info.window[0]) + 1, int(info.window[3]-info.window[1]) + 1
 }
 
@@ -84,17 +86,21 @@ func runPicker(ctx context.Context, in, out *os.File, p *picker, home string) (s
 	if err := syscall.GetConsoleMode(inHandle, &inMode); err != nil {
 		return sessionRow{}, err
 	}
+
 	if err := syscall.GetConsoleMode(outHandle, &outMode); err != nil {
 		return sessionRow{}, err
 	}
+
 	raw := inMode&^(enableProcessedInput|enableLineInput|enableEchoInput) | enableVirtualTerminalInput | enableWindowInput
 	if err := setConsoleMode(inHandle, raw); err != nil {
 		return sessionRow{}, err
 	}
+
 	if err := setConsoleMode(outHandle, outMode|enableProcessedOutput|enableVirtualTerminalProcessing); err != nil {
 		_ = setConsoleMode(inHandle, inMode)
 		return sessionRow{}, err
 	}
+
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
@@ -105,6 +111,7 @@ func runPicker(ctx context.Context, in, out *os.File, p *picker, home string) (s
 		if drawn > 1 {
 			fmt.Fprintf(out, "\r\x1b[%dA", drawn-1)
 		}
+
 		_, _ = io.WriteString(out, "\r\x1b[J")
 	}
 	defer func() {
@@ -113,6 +120,7 @@ func runPicker(ctx context.Context, in, out *os.File, p *picker, home string) (s
 		_ = setConsoleMode(inHandle, inMode)
 		_ = setConsoleMode(outHandle, outMode)
 	}()
+
 	_, _ = io.WriteString(out, "\x1b[?25l")
 	for {
 		width, height := terminalSize(out)
@@ -120,11 +128,13 @@ func runPicker(ctx context.Context, in, out *os.File, p *picker, home string) (s
 		lines := p.render(width, height, home, time.Now())
 		_, _ = io.WriteString(out, strings.Join(lines, "\n"))
 		drawn = len(lines)
+
 		select {
 		case k, ok := <-keys:
 			if !ok {
 				return sessionRow{}, errPickerCancelled
 			}
+
 			switch p.input(k) {
 			case pickChoose:
 				return p.chosen(), nil
@@ -150,6 +160,7 @@ func readConsoleKeys(h syscall.Handle) (keys <-chan []byte, resized <-chan struc
 	go func() {
 		defer close(done)
 		defer close(out)
+
 		var records [16]inputRecord
 		for {
 			select {
@@ -157,19 +168,23 @@ func readConsoleKeys(h syscall.Handle) (keys <-chan []byte, resized <-chan struc
 				return
 			default:
 			}
+
 			if event, err := syscall.WaitForSingleObject(h, 100); err != nil {
 				return
 			} else if event != syscall.WAIT_OBJECT_0 {
 				continue
 			}
+
 			var n uint32
 			if r, _, _ := procReadConsoleInputW.Call(uintptr(h), uintptr(unsafe.Pointer(&records[0])), uintptr(len(records)), uintptr(unsafe.Pointer(&n))); r == 0 {
 				return
 			}
+
 			chars := consoleChars(records[:n], sizes)
 			if len(chars) == 0 {
 				continue
 			}
+
 			select {
 			case out <- chars:
 			case <-quit:
@@ -177,6 +192,7 @@ func readConsoleKeys(h syscall.Handle) (keys <-chan []byte, resized <-chan struc
 			}
 		}
 	}()
+
 	return out, sizes, func() { close(quit); <-done }
 }
 
@@ -197,5 +213,6 @@ func consoleChars(records []inputRecord, sizes chan struct{}) []byte {
 			}
 		}
 	}
+
 	return []byte(string(utf16.Decode(chars)))
 }

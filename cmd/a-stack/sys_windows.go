@@ -23,12 +23,15 @@ func detachConsole(state string) *os.File {
 	if n, _, _ := procGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids))); n != 1 {
 		return nil
 	}
+
 	f, err := stack.OpenServiceLog(state)
 	if err != nil {
 		return nil
 	}
+
 	_, _, _ = procFreeConsole.Call()
 	os.Stderr = f
+
 	return f
 }
 
@@ -40,9 +43,11 @@ func tryLock(dir string) (release func(), ok bool) {
 	if err != nil {
 		return nil, false
 	}
+
 	h, err := syscall.CreateFile(p, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
 	if err != nil {
 		return nil, false
 	}
+
 	return func() { syscall.CloseHandle(h) }, true
 }
