@@ -677,7 +677,9 @@ func (h *home) sessions(ctx context.Context, client *stack.Client) ([]sessionRow
 						}
 					}
 
-					timedOut[i] = r.Unreachable && probeCtx.Err() == context.DeadlineExceeded
+					// Only a shortened probe can leave budget to retry; on Windows' coarse clock a full probe's
+					// own timer can fire just before the shared deadline and would otherwise trigger a retry.
+					timedOut[i] = limited && r.Unreachable && probeCtx.Err() == context.DeadlineExceeded
 					stopProbe()
 					linked[i] = r
 				}

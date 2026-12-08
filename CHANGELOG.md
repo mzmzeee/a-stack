@@ -10,6 +10,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 
 ### Fixed
 
+- Listing linked sessions retries only links that hit the shortened probe limit. On Windows, a full-length probe could time out a moment before the shared deadline and start a second round of probes against the offline links.
 - Local extra notices retain their allowance after a definite pre-input failure, such as a blocked pane or a process that cannot start. Successful, uncertain and crash-recovered extra attempts remain consumed.
 - Schema 16 upgrades accept unattached Agents with machine-only display metadata while still rejecting malformed or colliding attached runtimes. Shared-ingress bindings stay remote even when tagged devices supply no login attribution; hook-only enrollment and focus never probe their sockets on the server.
 - Transfers use format 2 and clear every imported runtime attachment, including same-machine bindings; Agents must bind or enroll afresh with the new credentials. Machine labels, consumed extra-notice budgets and pane cooldowns survive. Portable snapshots omit routing and relay proofs, while a source fingerprint fences lease, binding and hold changes before sealing. Both services must run matching schema and transfer formats.
