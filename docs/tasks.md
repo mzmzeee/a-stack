@@ -98,7 +98,7 @@ a-stack stores only the command, as `archived_at`, and the time the Task last be
 
 `task report --report TEXT` replaces the shared report. `task edit` accepts `--title`, `--description` and `--ticket`, in any combination. An explicitly empty description or Ticket reference clears it. If a large text does not change, a-stack reuses the stored copy.
 
-`task history` pages through the retained changes and the changed text versions. It does not store a full copy of the Task for each change. Each entry has `actor_kind`: `agent` with the Agent's `actor_id`, or `operator` with no `actor_id`. Only `task archive` and `task unarchive` write Operator entries. An Operator change keeps the Task's `updated_by`, which always names an Agent. A new Task stores no text for an empty description or for its starting reason `Not started`. Reads still show both, and in the `task.create` history entry these two texts have no `id`.
+`task history` pages through the retained changes and the changed text versions. It does not store a full copy of the Task for each change. Each entry has `actor_kind`: `agent` with the Agent's `actor_id`, or `operator` with no `actor_id`. Only `task archive`, `task unarchive` and `answer` write Operator entries; an answer from the browser view counts as the Operator's. An Operator change keeps the Task's `updated_by`, which always names an Agent. A new Task stores no text for an empty description or for its starting reason `Not started`. Reads still show both, and in the `task.create` history entry these two texts have no `id`.
 
 ## Hand a Task over
 
@@ -181,7 +181,7 @@ The question ID is the guard. A question never changes, and a new question gets 
 
 ## File claims
 
-Agents claim files or folders before editing shared areas. Claims are advisory metadata, not filesystem locks. Any current assignee can add or release a Task's claims in an open Session:
+Agents claim files or folders before editing shared areas. Claims only warn; they do not lock files. Any current assignee can add or release a Task's claims in an open Session:
 
 ```sh
 a-stack task claim --task "$task" --path src --path docs/api.md --expected-revision 3 --operation-id worker-claim-1
