@@ -19,13 +19,13 @@ Preconditions:
 
 - Baseline state from [README.md](./README.md), `run.env` sourced.
 - At least one Task exists, for example from [mail.md](./mail.md), titled `Verify: mail`.
-- `agent-browser` is on `PATH`. Use its own session `verify-a-stack`, never the user's browser.
+- `agent-browser` is on `PATH`. Set `browser_session="verify-a-stack-${VERIFY_RUN##*.}"` to give this run its own browser session.
 
 - **Make the link.** Run `URL=$($C run view-open -- open --workspace $WS --session $SESSION --no-browser | jq -r .data.url)`. `URL` starts with the `http://127.0.0.1:` address that `doctor` prints.
-- **Open it.** Run `agent-browser --session verify-a-stack open "$URL"` and `agent-browser --session verify-a-stack wait --text "Verify: mail"`. The wait returns the text.
-- **Read the Now tab.** Run `agent-browser --session verify-a-stack snapshot > $EVIDENCE/view-now.aria.txt`. It holds `tab "Now" [selected]`, `heading "Verify"` and `2 agents`.
-- **Proof.** Run `agent-browser --session verify-a-stack screenshot $EVIDENCE/view-now.png`.
-- **Close.** Run `agent-browser --session verify-a-stack close`.
+- **Open it.** Run `agent-browser --session "$browser_session" open "$URL"` and `agent-browser --session "$browser_session" wait --text "Verify: mail"`. The wait returns when the text appears.
+- **Read the Now tab.** Run `agent-browser --session "$browser_session" snapshot > "$EVIDENCE/view-now.aria.txt"`. It holds `tab "Now" [selected]`, `heading "Verify"` and `2 agents`.
+- **Proof.** Run `agent-browser --session "$browser_session" screenshot "$EVIDENCE/view-now.png"`.
+- **Close.** Run `agent-browser --session "$browser_session" close`.
 
 ## Gotchas
 

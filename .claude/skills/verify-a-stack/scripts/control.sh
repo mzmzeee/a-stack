@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Drive a disposable, fully isolated a-stack service for verification.
 # Usage: see ../SKILL.md. Every subcommand except `up` needs VERIFY_RUN.
-# shellcheck disable=SC2016,SC2153 # check() evals its quoted test; run.env sets the caps vars.
+# shellcheck disable=SC2153 # run.env sets the caps vars.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,8 +12,28 @@ die() {
 	exit 1
 }
 
+check_storage_parent() {
+	local path="$1" protected resolved
+	for protected in "$HOME/.local/state/a-stack" "$HOME/.local/state/a-stack-agents" \
+		"$HOME/.cache/a-stack" "$HOME/.claude" "$HOME/.codex" \
+		"${XDG_STATE_HOME:-$HOME/.local/state}/a-stack" "${XDG_CACHE_HOME:-$HOME/.cache}/a-stack" \
+		"${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "${CODEX_HOME:-$HOME/.codex}"; do
+		[[ $path/ != "${protected%/}/"* ]] || die "path is inside user data: $path"
+		resolved="$(realpath -m -- "$protected")"
+		[[ $path/ != "$resolved/"* ]] || die "path is inside user data: $path"
+	done
+}
+
+check_run_dir() {
+	check_storage_parent "${VERIFY_RUN:-}"
+	[[ ${VERIFY_RUN:-} == /*/verify-a-stack.* && $(basename "$VERIFY_RUN") == verify-a-stack.* &&
+		-d $VERIFY_RUN && ! -L $VERIFY_RUN && -O $VERIFY_RUN &&
+		$(stat -c %a "$VERIFY_RUN") == 700 ]] || die "VERIFY_RUN must name a private run directory"
+}
+
 need_run() {
-	[[ -n ${VERIFY_RUN:-} && -f ${VERIFY_RUN:-}/run.env ]] || die "VERIFY_RUN is not set to a live run dir; run: eval \"\$($0 up)\""
+	[[ -n ${VERIFY_RUN:-} && -f ${VERIFY_RUN:-}/run.env ]] || die "VERIFY_RUN is not set. Follow Launch in SKILL.md."
+	check_run_dir
 	# shellcheck disable=SC1091
 	source "$VERIFY_RUN/run.env"
 }
@@ -33,6 +53,54 @@ iso() {
 
 cred() { echo "$VERIFY_RUN/credentials/$1.json"; }
 
+# Keep service selection and commands with host effects in the helper.
+check_command() {
+	local arg path flag project=0 no_browser=0
+	case "${1:-} ${2:-}" in
+	"workspace create" | "workspace list" | "session create" | "session list" | "session inspect" | "session appoint" | \
+	"agent register" | "agent list" | "hook install" | "hook enroll" | "hook status" | \
+	task\ * | mail\ * | answer\ * | mcp\ * | open\ * | health\ * | version\ *) ;;
+	*) die "run: unsupported command ${1:-} ${2:-}" ;;
+	esac
+	local needs_path=""
+	for arg in "$@"; do
+		if [[ -n $needs_path ]]; then
+			path=$arg
+			flag=$needs_path
+			needs_path=""
+		else
+			[[ $arg == -* ]] || continue
+			flag=$arg
+			while [[ $flag == -* ]]; do flag=${flag#-}; done
+			case "${flag%%=*}" in
+			"") die "run: unexpected option separator" ;;
+			state-dir | remote | share | relay | herdr-executable)
+				die "run: $arg can select resources outside this run" ;;
+			project)
+				if [[ $arg == --project ]]; then project=1; fi
+				continue ;;
+			no-browser)
+				if [[ $arg == --no-browser ]]; then no_browser=1; fi
+				continue ;;
+			credential-file | new-credential-file | cursor-file | body-file | path | output | runtime-file)
+				if [[ $flag != *=* ]]; then
+					needs_path=$flag
+					continue
+				fi
+				path=${flag#*=}
+				flag=${flag%%=*}
+				;;
+			*) continue ;;
+			esac
+		fi
+		[[ $flag == cursor-file && $path == - ]] && continue
+		[[ $path == /* && $(realpath -m -- "$path") == "$VERIFY_RUN/"* ]] || die "run: --$flag requires an absolute path inside VERIFY_RUN"
+	done
+	[[ -z $needs_path ]] || die "run: --$needs_path requires a path"
+	if [[ $1 == open && $no_browser == 0 ]]; then die "run: open requires --no-browser"; fi
+	if [[ $1 == hook && $2 == install && $project == 0 ]]; then die "run: hook install requires --project"; fi
+}
+
 # run LABEL [--as NAME] [--stdin FILE] [--expect-fail] -- ARGS...
 # Runs `a-stack ARGS --state-dir S --json` in PROJECT and records the step.
 cmd_run() {
@@ -49,6 +117,9 @@ cmd_run() {
 	done
 	[[ ${1:-} == -- ]] || die "run LABEL [--as NAME] [--stdin FILE] [--expect-fail] -- ARGS..."
 	shift
+	[[ -z $as || $as == orch || $as == worker ]] || die "run: unknown Agent $as"
+	[[ $stdin == /dev/null || $(realpath -m -- "$stdin") == "$VERIFY_RUN/"* ]] || die "run: stdin must be inside VERIFY_RUN"
+	check_command "$@"
 	local args=("$@" --state-dir "$STATE" --json)
 	[[ -n $as ]] && args+=(--as agent --credential-file "$(cred "$as")")
 	record "$label" "$stdin" "$expect" "$BIN" "${args[@]}"
@@ -58,12 +129,17 @@ cmd_run() {
 record() {
 	local label="$1" stdin="$2" expect="$3"
 	shift 3
+	[[ $label =~ ^[[:alnum:]_-]+$ ]] || die "invalid step label: $label"
+	same_service || die "service discovery changed; run doctor"
 	local n
 	n=$(($(cat "$VERIFY_RUN/step") + 1))
 	echo "$n" >"$VERIFY_RUN/step"
 	local base
 	base="$EVIDENCE/steps/$(printf %02d "$n")-$label"
-	printf '%q ' "$@" | sed "s#$VERIFY_RUN#\$VERIFY_RUN#g" >"$base.cmd"
+	local arg
+	for arg in "$@"; do
+		printf '%q ' "${arg//"$VERIFY_RUN"/\$VERIFY_RUN}"
+	done >"$base.cmd"
 	echo >>"$base.cmd"
 	[[ $stdin != /dev/null ]] && cp "$stdin" "$base.stdin"
 	local code=0
@@ -78,56 +154,163 @@ record() {
 	[[ $code == 0 ]] || die "step $label exited $code (see $base.stderr)"
 }
 
+serve_process() {
+	python3 - "$1" "$VERIFY_RUN" "${@:2}" <<'PY'
+import os
+from pathlib import Path
+import select
+import signal
+import sys
+
+action, run, *launch_identity = sys.argv[1:]
+run = Path(run)
+try:
+    if action == "rollback":
+        pid, started = launch_identity
+    else:
+        pid = (run / "serve.pid").read_text()
+        started = (run / "serve.start").read_text()
+    pid = int(pid)
+except (FileNotFoundError, ValueError):
+    sys.exit(1)
+
+try:
+    with os.fdopen(os.pidfd_open(pid)) as fd:
+        proc = Path("/proc") / str(pid)
+        if (proc / "stat").read_text().rsplit(")", 1)[1].split()[19] != started:
+            sys.exit(1)
+        if action != "rollback":
+            binary = run / "bin/a-stack"
+            expected = [os.fsencode(arg) for arg in
+                        (binary, "serve", "--state-dir", run / "state",
+                         "--listen", "127.0.0.1:0", "--json")]
+            if os.readlink(proc / "exe") != str(binary):
+                sys.exit(1)
+            if (proc / "cmdline").read_bytes().split(b"\0") != expected + [b""]:
+                sys.exit(1)
+        if action != "check":
+            poll = select.poll()
+            poll.register(fd, select.POLLIN)
+            signal.pidfd_send_signal(fd.fileno(), signal.SIGTERM)
+            if not poll.poll(10_000):
+                signal.pidfd_send_signal(fd.fileno(), signal.SIGKILL)
+                if not poll.poll(2_000):
+                    sys.exit(2)
+except (FileNotFoundError, ProcessLookupError):
+    sys.exit(1 if action == "check" else 0)
+PY
+}
+
+service_url() {
+	jq -er '.url | select(type == "string" and test("^http://127[.]0[.]0[.]1:[0-9]+$"))' "$STATE/service.json"
+}
+
+same_service() {
+	service_url >/dev/null && cmp -s "$STATE/service.json" "$VERIFY_RUN/service.json"
+}
+
+rollback_launch() {
+	if [[ -n ${launch_pid:-} ]]; then
+		serve_process rollback "$launch_pid" "${launch_started:-}" ||
+			die "could not confirm exit of the verification service in $VERIFY_RUN"
+	fi
+	rm -rf -- "$VERIFY_RUN"
+}
+
 cmd_up() {
 	[[ -z ${VERIFY_RUN:-} ]] || die "VERIFY_RUN is already set ($VERIFY_RUN); run down first or unset it"
-	local id run
+	local id run parent evidence
 	id="$(date +%Y%m%d-%H%M%S)-$$"
 	umask 077
-	run="$(mktemp -d "${TMPDIR:-/tmp}/verify-a-stack.XXXXXX")"
-	local evidence="${VERIFY_EVIDENCE_ROOT:-$HOME/.local/state/verify-a-stack}/$id"
+	python3 -c 'import os; os.close(os.pidfd_open(os.getpid()))'
+	parent="${TMPDIR:-/tmp}"
+	evidence="${VERIFY_EVIDENCE_ROOT:-$HOME/.local/state/verify-a-stack}"
+	check_storage_parent "$parent"
+	check_storage_parent "$evidence"
+	parent="$(realpath -- "$parent")"
+	evidence="$(realpath -m -- "$evidence")/$id"
+	check_storage_parent "$parent"
+	check_storage_parent "$evidence"
+	run="$(mktemp -d "$parent/verify-a-stack.XXXXXX")"
+	VERIFY_RUN="$run"
+	trap rollback_launch EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
 	mkdir -p "$evidence/steps" "$run"/{bin,state,credentials,tmp,home,project} "$run"/xdg/{state,config,data,cache}
 	echo 0 >"$run/step"
-	echo "building a-stack from $repo" >&2
-	(cd "$repo" && CGO_ENABLED=1 GOTOOLCHAIN="${GOTOOLCHAIN:-local}" go build -o "$run/bin/a-stack" ./cmd/a-stack) >&2
+	echo "building a-stack from $repo (evidence: $evidence)" >&2
 	git -C "$repo" rev-parse HEAD >"$evidence/revision"
-	cat >"$run/run.env" <<EOF
-BIN=$run/bin/a-stack
-STATE=$run/state
-PROJECT=$run/project
-EVIDENCE=$evidence
-EOF
-	VERIFY_RUN="$run"
+	git -C "$repo" status --porcelain --untracked-files=normal >"$evidence/build-status"
+	(cd "$repo" && CGO_ENABLED=1 GOTOOLCHAIN="${GOTOOLCHAIN:-local}" go build -o "$run/bin/a-stack" ./cmd/a-stack) >&2
+	printf 'BIN=%q\nSTATE=%q\nPROJECT=%q\nEVIDENCE=%q\n' \
+		"$run/bin/a-stack" "$run/state" "$run/project" "$evidence" >"$run/run.env"
 	need_run
 	# Port 0: never collide with the user's service; setsid: own process group.
 	iso true
+	local interrupted=0 pid stat
+	local -a fields
+	# Record the direct child before handling an interrupt.
+	trap 'interrupted=130' INT
+	trap 'interrupted=143' TERM
 	(cd "$PROJECT" && exec env -i "${ISO_ENV[@]}" setsid "$BIN" serve --state-dir "$STATE" --listen 127.0.0.1:0 --json) \
 		>"$evidence/serve.stdout" 2>"$evidence/serve.stderr" </dev/null &
-	echo $! >"$run/serve.pid"
+	pid=$!
+	launch_pid="$pid"
+	if ! read -r stat 2>/dev/null <"/proc/$pid/stat"; then
+		cat "$evidence/serve.stderr" >&2
+		die "could not record the verification service"
+	fi
+	# The command name in stat can contain spaces or parentheses.
+	read -ra fields <<<"${stat##*) }"
+	launch_started="${fields[19]}"
+	printf '%s' "$launch_started" >"$run/serve.start"
+	printf '%s\n' "$pid" >"$run/serve.pid"
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	if ((interrupted)); then exit "$interrupted"; fi
 	for _ in $(seq 100); do
-		if iso "$BIN" health --state-dir "$STATE" --json >"$evidence/health.json" 2>/dev/null; then
-			echo "export VERIFY_RUN=$run"
+		if service_url >/dev/null 2>&1 && iso "$BIN" health --state-dir "$STATE" --json >"$evidence/health.json" 2>/dev/null; then
+			cp "$STATE/service.json" "$VERIFY_RUN/service.json"
+			printf 'export VERIFY_RUN=%q\n' "$run"
 			echo "a-stack up: run=$run evidence=$evidence pid=$(cat "$run/serve.pid")" >&2
+			trap - EXIT INT TERM
 			return 0
 		fi
 		kill -0 "$(cat "$run/serve.pid")" 2>/dev/null || break
 		sleep 0.1
 	done
 	cat "$evidence/serve.stderr" >&2
-	die "service did not become healthy; run: VERIFY_RUN=$run $0 down"
+	die "service did not become healthy"
 }
 
 cmd_doctor() {
 	need_run
 	local pid ok=1
 	pid="$(cat "$VERIFY_RUN/serve.pid" 2>/dev/null || echo)"
-	check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; ok=0; fi; }
-	check "run dir is private" '[[ $(stat -c %a "$VERIFY_RUN") == 700 ]]'
-	check "state dir is not the user default" '[[ $STATE != "$HOME/.local/state/a-stack" ]]'
-	check "serve pid $pid is ours" '[[ -n $pid ]] && ps -o args= -p "$pid" | grep -qF -- "$BIN serve --state-dir $STATE"'
-	check "health answers on our state dir" 'iso "$BIN" health --state-dir "$STATE" --json >"$VERIFY_RUN/doctor.json" 2>/dev/null'
-	check "service runs this build" '[[ $(jq -r .data.version "$VERIFY_RUN/doctor.json") == $(iso "$BIN" version --json | jq -r .data.version) ]]'
-	check "same database as at startup" '[[ $(jq -r .data.database_id "$VERIFY_RUN/doctor.json") == $(jq -r .data.database_id "$EVIDENCE/health.json") ]]'
-	check "service url is loopback" 'jq -r .url "$STATE/service.json" | grep -q "^http://127.0.0.1:"'
+	check() {
+		local label="$1"
+		shift
+		if "$@"; then echo "ok   $label"; else echo "FAIL $label"; ok=0; fi
+	}
+	check_value() {
+		if [[ -z $2 ]]; then check "$1" false; else check "$1" test "$2" = "$3"; fi
+	}
+	check "run dir is private" check_run_dir
+	check "state dir is not the user default" test "$STATE" != "$HOME/.local/state/a-stack"
+	check "serve pid $pid is ours" serve_process check
+	check "service url matches the original loopback endpoint" same_service
+	[[ $ok == 1 ]] || return 1
+	if ! iso "$BIN" health --state-dir "$STATE" --json >"$VERIFY_RUN/doctor.json"; then
+		echo "FAIL health did not answer on our state dir"
+		return 1
+	fi
+	echo "ok   health answers on our state dir"
+	check_value "service runs this build" \
+		"$(jq -r '.data.version | strings' "$VERIFY_RUN/doctor.json")" \
+		"$(iso "$BIN" version --json | jq -r '.data.version | strings')"
+	check_value "same database as at startup" \
+		"$(jq -r '.data.database_id | strings' "$VERIFY_RUN/doctor.json")" \
+		"$(jq -r '.data.database_id | strings' "$EVIDENCE/health.json")"
 	echo "url=$(jq -r .url "$STATE/service.json" 2>/dev/null) version=$(jq -r .data.version "$VERIFY_RUN/doctor.json" 2>/dev/null) evidence=$EVIDENCE"
 	[[ $ok == 1 ]]
 }
@@ -161,15 +344,8 @@ cmd_hook() {
 
 cmd_down() {
 	need_run
-	local pid
-	pid="$(cat "$VERIFY_RUN/serve.pid" 2>/dev/null || echo)"
-	if [[ -n $pid ]] && ps -o args= -p "$pid" | grep -qF -- "$BIN serve --state-dir $STATE"; then
-		kill -TERM "$pid"
-		for _ in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-		kill -0 "$pid" 2>/dev/null && kill -KILL "$pid"
-	fi
-	[[ $(basename "$VERIFY_RUN") == verify-a-stack.* ]] || die "refusing to delete unexpected run dir $VERIFY_RUN"
-	rm -rf "$VERIFY_RUN"
+	serve_process stop || die "could not confirm exit of the verification service"
+	rm -rf -- "$VERIFY_RUN"
 	[[ -d $EVIDENCE ]] && echo "a-stack down: evidence kept at $EVIDENCE" >&2
 	echo "unset VERIFY_RUN"
 }

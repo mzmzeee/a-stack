@@ -21,10 +21,22 @@ Preconditions:
 - Baseline state from [README.md](./README.md), `run.env` sourced.
 - A Task `$M` assigned to `01-orchestrator` and `02-worker`, as in the first step of [mail.md](./mail.md).
 
-- **Script the client.** Write the requests as one JSON object per line: `initialize` (`protocolVersion` `2025-06-18`), `notifications/initialized`, `tools/list`, `tools/call task_list {}`, `tools/call mail_send {"task_id":"$M","operation_id":"verify-mcp-mail-1","body":"Sent over MCP to @01-orchestrator"}` and `tools/call task_create {"operation_id":"verify-mcp-forbidden","title":"Worker cannot create"}`, with ids 1–5 on the requests. Save it as `$VERIFY_RUN/tmp/mcp.jsonl`.
-- **Run the server as the worker.** Run `$C run mcp-session --as worker --stdin $VERIFY_RUN/tmp/mcp.jsonl -- mcp > $VERIFY_RUN/tmp/mcp.out`. Exit `0` when stdin closes; the step's `.stdin` and `.stdout` hold the full exchange.
-- **Handshake and tools.** Run `jq -c '{id, proto: .result.protocolVersion, ntools: (.result.tools|length?)}' $VERIFY_RUN/tmp/mcp.out`. id 1 has `2025-06-18`; id 2 has 15 tools.
-- **Calls.** Run `jq -c '{id, err: .result.isError, text: .result.content[0].text?}' $VERIFY_RUN/tmp/mcp.out`. id 3 and 4 have `err:false` and `{"data":...}` text; id 4 has `"outcome":"sent"`. id 5 has `err:true` and `forbidden` with `current Session Orchestrator required`.
+- **Script the client and run it as the worker.** Exit `0` when stdin closes. The step's `.stdin` and `.stdout` hold the exchange.
+
+  ```bash
+  cat > "$VERIFY_RUN/tmp/mcp.jsonl" <<EOF
+  {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify-a-stack","version":"1"}}}
+  {"jsonrpc":"2.0","method":"notifications/initialized"}
+  {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+  {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"task_list","arguments":{}}}
+  {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"mail_send","arguments":{"task_id":"$M","operation_id":"verify-mcp-mail-1","body":"Sent over MCP to @01-orchestrator"}}}
+  {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"task_create","arguments":{"operation_id":"verify-mcp-forbidden","title":"Worker cannot create"}}}
+  EOF
+  $C run mcp-session --as worker --stdin "$VERIFY_RUN/tmp/mcp.jsonl" -- mcp > "$VERIFY_RUN/tmp/mcp.out"
+  ```
+
+- **Handshake and tools.** Run `jq -c '{id, proto: .result.protocolVersion, ntools: (.result.tools|length?)}' "$VERIFY_RUN/tmp/mcp.out"`. ID 1 has `2025-06-18`. ID 2 has 15 tools.
+- **Calls.** Run `jq -c '{id, err: .result.isError, text: .result.content[0].text?}' "$VERIFY_RUN/tmp/mcp.out"`. IDs 3 and 4 have `err:false` and `{"data":...}` text. ID 4 has `"outcome":"sent"`. ID 5 has `err:true` and `forbidden` with `current Session Orchestrator required`.
 - **Second view.** Run `$C run mail-read-orch --as orch -- mail read --task $M | jq -c '[.data.messages[].body]'`. The list holds `Sent over MCP to @01-orchestrator`.
 
 ## Gotchas

@@ -23,13 +23,13 @@ Preconditions:
 - Baseline state from [README.md](./README.md), `run.env` sourced.
 
 - **Shared Task.** The Orchestrator assigns itself so it may take part. Run `M=$($C run mail-task --as orch -- task create --title 'Verify: mail' --assign 01-orchestrator --assign 02-worker --operation-id verify-mail-task | jq -r .data.resource_id)`.
-- **Prime the cursor.** Run `$C run mail-cursor-start --as worker -- mail check --cursor-file $VERIFY_RUN/tmp/worker-mail.json`. Exit `0`; the cursor file exists.
+- **Prime the cursor.** Run `$C run mail-cursor-start --as worker -- mail check --cursor-file "$VERIFY_RUN/tmp/worker-mail.json"`. Exit `0` and the cursor file exists.
 - **Send.** Run `$C run mail-send --as orch -- mail send --task $M --body 'Ping @02-worker: callback is /auth/callback' --operation-id verify-mail-1`. Outcome `sent` with a `resource_id`.
 - **Replay.** Run the same command again with label `mail-send-replay`. The `resource_id` equals the first one; nothing new is stored.
-- **Check new.** Run `$C run mail-check-new --as worker -- mail check --cursor-file $VERIFY_RUN/tmp/worker-mail.json | jq -c '[.data.tasks[].messages[] | {sender_name, body, mention_ids}]'`. One message from `01-orchestrator`, and `mention_ids` holds `$WORKER_ID`.
+- **Check new.** Run `$C run mail-check-new --as worker -- mail check --cursor-file "$VERIFY_RUN/tmp/worker-mail.json" | jq -c '[.data.tasks[].messages[] | {sender_name, body, mention_ids}]'`. One message from `01-orchestrator`, and `mention_ids` holds `$WORKER_ID`.
 - **Check again.** Run the check again with label `mail-check-again`. `[.data.tasks[].messages[]] | length` is `0`.
 - **Read thread.** Run `$C run mail-read --as worker -- mail read --task $M | jq -c '[.data.messages[].body]'`. The list holds the one body exactly once.
-- **Refusal.** Run `$C run mail-outsider --expect-fail -- mail send --workspace $WS --session $SESSION --task $M --body hi --operation-id verify-mail-op`. stderr has `"code":"forbidden"` and `current Task assignee required`.
+- **Refusal.** Run `P=$($C run mail-private-task --as orch -- task create --title 'Verify: private mail' --assign 01-orchestrator --operation-id verify-mail-private | jq -r .data.resource_id)`. Run `$C run mail-outsider-send --as worker --expect-fail -- mail send --task $P --body hi --operation-id verify-mail-outsider` and `$C run mail-outsider-read --as worker --expect-fail -- mail read --task $P`. Both report `forbidden` and `current Task assignee required`.
 
 ## Gotchas
 

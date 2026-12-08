@@ -25,7 +25,7 @@ Preconditions:
 - Baseline state from [README.md](./README.md), `run.env` sourced.
 - A Task `$M` assigned to `01-orchestrator` and `02-worker`, as in the first step of [mail.md](./mail.md).
 
-- **Install.** Run `$C run hook-install -- hook install --credential-file $VERIFY_RUN/credentials/worker.json --runtime-id verify-runtime --project --claude`. `data.installed` lists `$PROJECT/.claude/settings.local.json` and `enrollment_required` is `true`. Run `jq '.hooks|keys' $PROJECT/.claude/settings.local.json`: `SessionStart`, `PostToolUse`, `Stop` and five more. `$VERIFY_RUN/home/.claude` does not exist.
+- **Install.** Run `$C run hook-install -- hook install --credential-file "$VERIFY_RUN/credentials/worker.json" --runtime-id verify-runtime --project --claude`. `data.installed` lists `$PROJECT/.claude/settings.local.json` and `enrollment_required` is `true`. Run `jq '.hooks|keys' "$PROJECT/.claude/settings.local.json"` to see the events, including `SessionStart`, `PostToolUse` and `Stop`. `$VERIFY_RUN/home/.claude` does not exist.
 - **Enroll.** Run `$C run hook-enroll --as worker -- hook enroll --claude --native-session verify-claude-1`. `data.enrolled` is `true`.
 - **Working Task.** Run `rv=$($C run mail-task-show --as worker -- task show --task $M | jq -r .data.revision)` and `$C run mail-task-working --as worker -- task status --task $M --progress working --expected-revision $rv --operation-id verify-mail-working`.
 - **Reminder.** Run `$C hook hook-session-start SessionStart verify-claude-1`. stdout is `hookSpecificOutput.additionalContext` naming `02-worker`, the Session `Verify` and `Verify: mail ... working`.

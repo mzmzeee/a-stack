@@ -7,27 +7,28 @@ description: Build a-stack from this checkout, start a disposable isolated a-sta
 
 a-stack is one Go binary: `a-stack serve` is a local HTTP service over one SQLite file, and every other command is a client of it. Users and Agents touch it through the CLI, the hook commands their harness runs, the `a-stack mcp` stdio server and the read-only browser view. This skill drives all four against a throwaway service with `scripts/control.sh`.
 
-Never drive the user's real service or data. The helper refuses nothing on its own: you keep the rules below.
+Use only the disposable service and data.
 
 - Do not use `~/.local/state/a-stack`, `~/.local/state/a-stack-agents`, `~/.claude/settings.json`, `~/.codex` or an installed `a-stack` on `PATH`.
 - Do not run `a-stack service install|uninstall`, `a-stack update`, `skill install`, `completion install`, `hook install` without `--project`, or `serve --share`. They change the user's machine, not the run.
 - Run the binary only through `control.sh run` or `control.sh hook`. They start it with `env -i`, a throwaway `HOME`, `XDG_*`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `OPENCODE_CONFIG_DIR` and `TMPDIR` inside the run dir, the same isolation as `cmd/a-stack/scenarios_test.go`.
 
-Two runs can go side by side: each has its own run dir, state dir and free port (`--listen 127.0.0.1:0`). Keep one `VERIFY_RUN` per shell.
+Each run has its own directory, state and loopback port. Keep one `VERIFY_RUN` per shell and run one step at a time in that shell.
 
 ## Launch
 
-Needs Go 1.27 with cgo (on this host: `export PATH="$(dirname "$(mise which go)"):$PATH"`), bash and `jq`. From the repo root:
+Requires Linux 5.3 or later, Go 1.27 with cgo, Bash, Python 3.9 or later and `jq`. Make sure Go is on `PATH`. From the repo root:
 
 ```bash
 C=.claude/skills/verify-a-stack/scripts/control.sh
-eval "$($C up)"        # builds ./cmd/a-stack, starts serve, exports VERIFY_RUN
-$C doctor              # must print only "ok" lines
-$C seed                # Workspace, Session "Verify", 01-orchestrator (appointed), 02-worker
-source "$VERIFY_RUN/run.env"   # BIN STATE PROJECT EVIDENCE WS SESSION ORCH_ID WORKER_ID
+launch=$($C up) &&
+  eval "$launch" &&
+  $C doctor &&
+  $C seed &&
+  source "$VERIFY_RUN/run.env"
 ```
 
-`up` builds into `$VERIFY_RUN/bin/a-stack` (about 1 minute cold, seconds with a warm Go cache), creates the private run dir `${TMPDIR:-/tmp}/verify-a-stack.XXXXXX`, starts `serve --state-dir $STATE --listen 127.0.0.1:0` in its own process group and waits until `a-stack health` answers on that state dir. Ready means health answered: the schema is migrated and `operator.json` exists. It prints `a-stack up: run=... evidence=... pid=...` on stderr. If it fails, it prints the service's stderr; run `$C down` before you retry.
+`up` builds into a private run directory under `${TMPDIR:-/tmp}`, starts `serve --state-dir $STATE --listen 127.0.0.1:0` in its own process group and waits for `a-stack health`. If launch fails, `up` removes the run directory and keeps the evidence.
 
 `seed` stores the IDs in `$VERIFY_RUN/run.env`. Credentials are in `$VERIFY_RUN/credentials/{orch,worker}.json`; pass the short name to `--as`.
 
@@ -42,17 +43,19 @@ $C run LABEL [--as orch|worker] [--stdin FILE] [--expect-fail] -- ARGS...
 $C hook LABEL EVENT NATIVE_SESSION_ID
 ```
 
-`run` executes `a-stack ARGS --state-dir $STATE --json` in `$PROJECT` (adding `--as agent --credential-file ...` with `--as`), prints stdout and stderr, and records the step. Without `--as` it acts as the Operator, so Operator commands need `--workspace $WS --session $SESSION`. A nonzero exit stops the helper unless you pass `--expect-fail`, which instead fails when the command succeeds. Read values from stdout with `jq`, for example `| jq -r .data.revision`.
+`run` executes the recipe commands in `$PROJECT` with `--state-dir $STATE --json`. Pass `--no-browser` to `open` and `--project` to `hook install`. Use absolute paths inside `$VERIFY_RUN` for input files, output files and project paths. Use `--as orch` or `--as worker` for an Agent. Operator commands that act on a Session need `--workspace $WS --session $SESSION`.
+
+A nonzero exit stops the helper unless you pass `--expect-fail`. With `--expect-fail`, check the error code and message to confirm that the command refused for the expected reason.
 
 `hook` reads the command that `hook install --project --claude` wrote for EVENT in `$PROJECT/.claude/settings.local.json`, and runs it with `sh -c` and a Claude Code event JSON (`hook_event_name`, `cwd`, `session_id`, `tool_name`) on stdin, as Claude Code does.
 
-Every change needs a new `--operation-id` (8–128 letters, digits, `_`, `-`) and the latest `--expected-revision`; take it from the previous receipt's `data.revision`, not from a guess. Feature recipes are in [features/README.md](features/README.md).
+For a command that needs `--operation-id`, use a new ID of 8 to 128 letters, digits, underscores or hyphens. When a command needs `--expected-revision`, read the current revision from the previous receipt or a new read. See [the feature recipes](features/README.md).
 
 ## Evidence
 
 Evidence lives outside the repo and outside the run dir, at `~/.local/state/verify-a-stack/<YYYYMMDD-HHMMSS-PID>/` (set `VERIFY_EVIDENCE_ROOT` to move the parent):
 
-- `revision`: the commit that was built.
+- `revision` and `build-status`: HEAD and any local changes before the build. An empty `build-status` means the checkout was clean.
 - `health.json`, `serve.stdout`, `serve.stderr`: the service at start.
 - `steps/NN-LABEL.{cmd,stdin,stdout,stderr,exit}`: every `run` and `hook` step in order. `.cmd` shows the run dir as `$VERIFY_RUN`.
 - Anything else you save into `$EVIDENCE`, such as `agent-browser` screenshots.
@@ -68,10 +71,10 @@ Proof standards:
 ## Cleanup
 
 ```bash
-eval "$($C down)"
+cleanup=$($C down) && eval "$cleanup"
 ```
 
-`down` sends SIGTERM to the recorded serve PID only after `ps` shows it is `$BIN serve --state-dir $STATE`, waits up to 10 s, then SIGKILLs that PID, and deletes only a run dir named `verify-a-stack.*`. It keeps `$EVIDENCE` and prints its path. Close any `agent-browser --session verify-a-stack` you opened. Never `pkill a-stack`: the user's own service has the same name. Run `down` after every failed attempt too, then check `ls -d ${TMPDIR:-/tmp}/verify-a-stack.*` is empty of your runs.
+`down` checks the recorded process start time, executable and arguments. It sends SIGTERM through a Linux process descriptor and waits up to 10 seconds before sending SIGKILL through the same descriptor. It removes the private run directory and keeps `$EVIDENCE`. Run `down` after each recipe, including a failed recipe. If you ran the browser recipe, close the browser session that it opened.
 
 ## Helpers
 
