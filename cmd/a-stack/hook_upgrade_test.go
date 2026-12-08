@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -353,6 +354,28 @@ func TestLegacyHookRecognitionRejectsForeignCommands(t *testing.T) {
 	for _, foreign := range []string{command + " --extra", command + "; echo hi", "echo " + command, strings.Replace(command, " hook ", " custom ", 1), strings.Replace(command, quotePath(exe), quotePath(filepath.Join(f.project, "foreign")), 1)} {
 		if legacyHookCommand(foreign) {
 			t.Fatal("foreign command recognized")
+		}
+	}
+}
+
+func TestHookSettingsReadersRejectOversizedFile(t *testing.T) {
+	file := filepath.Join(hookHome(t), "settings.json")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Truncate(file, maxHookSettingsBytes+1); err != nil {
+		t.Fatal(err)
+	}
+
+	_, installedErr := installedHookCommands(file)
+	_, refreshErr := refreshHookCommands(file, "claude")
+	_, mergeErr := mergeHooks(file, "claude", "", hookIdentity{}, "")
+
+	for _, err := range []error{installedErr, refreshErr, mergeErr} {
+		var serr *stack.Error
+		if !errors.As(err, &serr) || serr.Code != "invalid_input" || !strings.Contains(serr.Message, "64 MiB: "+file) {
+			t.Fatalf("want the size limit error naming %s, got %v", file, err)
 		}
 	}
 }

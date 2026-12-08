@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +35,26 @@ func harnessHookCommand(command, harness, goos string) string {
 	}
 
 	return command + " --harness " + harness
+}
+
+// maxHookSettingsBytes is far above any real settings file, so a runaway file
+// cannot fill memory.
+const maxHookSettingsBytes = 64 << 20
+
+// readHookSettings reads a hook settings file of at most maxHookSettingsBytes.
+func readHookSettings(file string) ([]byte, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	data, err := io.ReadAll(io.LimitReader(f, maxHookSettingsBytes+1))
+	if err == nil && len(data) > maxHookSettingsBytes {
+		err = invalid(fmt.Sprintf("hook settings file is larger than %d MiB: %s", maxHookSettingsBytes>>20, printable(file)))
+	}
+
+	return data, err
 }
 
 // lockHookSettings serializes the read, merge and write of hook settings on

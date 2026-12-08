@@ -45,7 +45,7 @@ func refreshHookCommands(file, harness string) (bool, error) {
 		return false, err
 	}
 
-	if !info.Mode().IsRegular() || info.Size() > 1<<20 {
+	if !info.Mode().IsRegular() {
 		return false, nil
 	}
 
@@ -72,7 +72,7 @@ func refreshHookCommands(file, harness string) (bool, error) {
 		}
 	}
 
-	data, err := os.ReadFile(file)
+	data, err := readHookSettings(file)
 	if err != nil {
 		return false, err
 	}

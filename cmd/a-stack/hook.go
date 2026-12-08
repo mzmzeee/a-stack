@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -848,8 +849,12 @@ func mergeHooks(file, harness, worktree string, match hookIdentity, command stri
 	doc := map[string]json.RawMessage{}
 
 	mode := os.FileMode(0o600)
-	old, err := os.ReadFile(file)
-	if err == nil {
+
+	old, err := readHookSettings(file)
+	var tooBig *stack.Error
+	if errors.As(err, &tooBig) {
+		return false, err
+	} else if err == nil {
 		if json.Unmarshal(old, &doc) != nil || doc == nil {
 			return false, fail("it is not a JSON object; fix or move it first")
 		}
