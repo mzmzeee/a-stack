@@ -426,12 +426,14 @@ func (h *home) briefOrchestrator(ctx context.Context, client *stack.Client, row 
 
 	work := filepath.Join(filepath.Dir(credential), h.orchestrator+"-work")
 
-	hooks := "Hooks: in that folder, run " + install + " --project --claude once; for another harness run it with --codex, --pi or --opencode and without --project. They work from the next start or resume of your session."
-	reachability := "Reachability: enroll your own hooks with me hook enroll and your harness flag, or bind in Herdr. Run me mail check --cursor-file /your/private/folder/mail.json at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it."
-	if runtime.GOOS == "windows" {
-		// Pi and OpenCode hooks need /bin/sh, and Herdr has no Windows support.
-		hooks = "Hooks: in that folder, run " + install + " --project --claude once; for Codex run it with --codex and without --project. They work from the next start or resume of your session."
-		reachability = "Reachability: enroll your own hooks with me hook enroll and your harness flag. Run me mail check --cursor-file /your/private/folder/mail.json at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it."
+	others := "for another harness run it with --codex, --pi or --opencode"
+	if !shimsSupported {
+		others = "for Codex run it with --codex"
+	}
+
+	herdr, bind := runtime.GOOS != "windows", ", or bind in Herdr" // Herdr has no Windows support
+	if !herdr {
+		bind = ""
 	}
 
 	brief := strings.Join([]string{
@@ -440,11 +442,11 @@ func (h *home) briefOrchestrator(ctx context.Context, client *stack.Client, row 
 		"Workspace: " + row.WorkspaceID + "   Session: " + row.SessionID,
 		"Your name: " + h.orchestrator + "   Your private folder: " + work,
 		"Work in: " + h.cwd,
-		hooks,
-		reachability,
+		"Hooks: in that folder, run " + install + " --project --claude once; " + others + " and without --project. They work from the next start or resume of your session.",
+		"Reachability: enroll your own hooks with me hook enroll and your harness flag" + bind + ". Run me mail check --cursor-file /your/private/folder/mail.json at startup and between work steps, including while workers build. Check me session inspect for reachability warnings; a mention alone does not mean you received it.",
 		"Goal: <describe the goal>. Plan the Tasks, link each one to the Tasks it depends on, register an Agent for each Task that you hand out and brief each Agent.",
 	}, "\n")
-	if os.Getenv("HERDR_ENV") == "1" && runtime.GOOS != "windows" {
+	if herdr && os.Getenv("HERDR_ENV") == "1" {
 		brief += "\nHerdr: keep this human-facing pane quiet with hook-only notices. Run me agent list for your current revision, then me herdr bind --notices hook --agent " + id + " --expected-revision REVISION --operation-id orch-bind-1. If integration_missing, have the Operator run the named herdr integration install command and restart your harness in this pane, then bind again."
 	}
 
