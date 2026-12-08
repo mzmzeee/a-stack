@@ -127,21 +127,21 @@ func runHook(id hookIdentity, stdin io.Reader, stdout io.Writer) {
 		return
 	}
 
-	valid := false
+	var self stack.Agent
 	for _, a := range agents {
 		if a.ID == id.agent && a.Revision == in.enrollmentRevision {
-			valid = true
+			self = a
 		}
 	}
 
-	if !valid {
+	if self.ID == "" {
 		return
 	}
 
 	if in.Event == "SessionStart" || in.Event == "SubagentStart" {
-		text, err := hookReminder(ctx, client, id)
+		text, err := hookReminder(ctx, client, id, current, self.Name)
 		if err != nil {
-			return // a closed Session's hooks say nothing
+			return
 		}
 
 		hookContext(stdout, in.Event, text)
@@ -159,7 +159,7 @@ func runHook(id hookIdentity, stdin io.Reader, stdout io.Writer) {
 
 	for _, e := range hookEvents {
 		if e.event == in.Event && e.state != "" && (e.matcher == "" || e.matcher == in.NotificationType) && id.runtimeID != "" {
-			_ = hookObserve(ctx, client, id, e.state)
+			_ = hookObserve(ctx, client, id, self, e.state)
 		}
 	}
 
@@ -202,53 +202,23 @@ func hookContext(stdout io.Writer, event, text string) {
 	_ = json.NewEncoder(stdout).Encode(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": event, "additionalContext": text}})
 }
 
-// hookObserve records the runtime state. It reads the Agent first and writes
-// on state changes or a five-minute heartbeat. Most tool calls cost one read.
-func hookObserve(ctx context.Context, client *stack.Client, id hookIdentity, state string) error {
-	agents, err := listPages[stack.Agent](ctx, client, "/v1/agent/list", id.ref)
-	if err != nil {
-		return err
+// hookObserve records the runtime state of self, the Agent as runHook read
+// it. It writes only on a state change or a five-minute heartbeat.
+func hookObserve(ctx context.Context, client *stack.Client, id hookIdentity, self stack.Agent, state string) error {
+	observed, _ := time.Parse(time.RFC3339Nano, self.ObservedAt)
+	if self.RuntimeState == state && time.Since(observed) < 5*time.Minute {
+		return nil
 	}
 
-	for _, a := range agents {
-		observed, _ := time.Parse(time.RFC3339Nano, a.ObservedAt)
-		if a.ID == id.agent && (a.RuntimeState != state || time.Since(observed) >= 5*time.Minute) {
-			_, err = client.Do(ctx, "POST", "/v1/agent/observe", stack.AgentObserveRequest{Context: id.ref, AgentID: a.ID, ExpectedRevision: a.Revision, RuntimeID: id.runtimeID, State: state})
-			return err
-		}
-	}
+	_, err := client.Do(ctx, "POST", "/v1/agent/observe", stack.AgentObserveRequest{Context: id.ref, AgentID: self.ID, ExpectedRevision: self.Revision, RuntimeID: id.runtimeID, State: state})
 
-	return nil
+	return err
 }
 
 // hookReminder is the SessionStart context, also after compaction: who the
 // Agent is, how to run a-stack as itself, its open Tasks, and to check mail.
-func hookReminder(ctx context.Context, client *stack.Client, id hookIdentity) (string, error) {
-	session, err := inspectSession(ctx, client, id.ref)
-	if err != nil {
-		return "", err
-	}
-
-	if session.Closed {
-		return "", invalid("the Session is closed")
-	}
-
-	agents, err := listPages[stack.Agent](ctx, client, "/v1/agent/list", id.ref)
-	if err != nil {
-		return "", err
-	}
-
-	name := ""
-	for _, a := range agents {
-		if a.ID == id.agent {
-			name = a.Name
-		}
-	}
-
-	if name == "" {
-		return "", invalid("Agent not in this Session")
-	}
-
+// runHook has checked that session is open and that name is its Agent.
+func hookReminder(ctx context.Context, client *stack.Client, id hookIdentity, session stack.Session, name string) (string, error) {
 	mine, err := assignedTasks(ctx, client, id.ref, id.agent)
 	if err != nil {
 		return "", err
