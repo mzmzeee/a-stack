@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -94,4 +95,15 @@ func lockHookSettings() (func(), error) {
 			return nil, &stack.Error{Code: "storage_unavailable", Message: "another hook install, uninstall or refresh holds the lock on " + printable(dir), Retryable: true}
 		}
 	}
+}
+
+// settingsReadError keeps readHookSettings' own error, such as the size cap,
+// and reports any other read failure as storage_unavailable naming the file.
+func settingsReadError(file string, err error) error {
+	var known *stack.Error
+	if errors.As(err, &known) {
+		return err
+	}
+
+	return &stack.Error{Code: "storage_unavailable", Message: "cannot read " + printable(file) + ": " + err.Error()}
 }

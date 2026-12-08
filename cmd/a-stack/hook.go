@@ -470,7 +470,7 @@ func writeShim(harness, list string, remove bool) (string, bool, error) {
 
 	data, err := readHookSettings(list)
 	if err != nil && !os.IsNotExist(err) {
-		return file, false, err // an unreadable list may still hold hooks, so keep the shim
+		return file, false, settingsReadError(list, err) // an unreadable list may still hold hooks, so keep the shim
 	}
 
 	if err == nil {

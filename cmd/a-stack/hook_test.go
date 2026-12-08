@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1234,5 +1235,37 @@ func TestHookCodexCommandOnWindowsUsesCallOperator(t *testing.T) {
 
 	if !isOurs(got, filepath.FromSlash(worktree), hookIdentity{agent: agent}) {
 		t.Fatal("the Windows Codex command is not recognized as ours")
+	}
+}
+
+func TestUninstallKeepsShimWhenListIsTooLarge(t *testing.T) {
+	dir := t.TempDir()
+	list := filepath.Join(dir, "settings.json")
+
+	shim, _, err := writeShim("pi", list, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := os.Create(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = f.Truncate(maxHookSettingsBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+
+	_ = f.Close()
+
+	_, changed, err := writeShim("pi", list, true)
+
+	var cause *stack.Error
+	if !errors.As(err, &cause) || cause.Code != "invalid_input" || !strings.Contains(cause.Message, list) {
+		t.Fatalf("want invalid_input naming the list, got %v", err)
+	}
+
+	if _, statErr := os.Stat(shim); changed || statErr != nil {
+		t.Fatalf("the shim was removed while its list could still hold hooks: changed=%v, %v", changed, statErr)
 	}
 }
