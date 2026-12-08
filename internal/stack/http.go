@@ -414,52 +414,8 @@ func (s *Service) dispatch(w http.ResponseWriter, r *http.Request) {
 		}
 
 		writeJSON(w, http.StatusOK, map[string]any{"data": Health{s.Store.id, s.Store.sqliteVersion, schemaVersion, s.Version, s.SharedURL()}})
-	case "/v1/storage":
-		if r.Method != http.MethodGet {
-			writeError(w, failure("invalid_input", "GET required"))
-			return
-		}
-
-		if err := operator(p); err != nil {
-			writeError(w, err)
-			return
-		}
-
-		status, err := s.Store.Status()
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-
-		writeJSON(w, http.StatusOK, map[string]any{"data": status})
-	case "/v1/storage/backup":
-		if r.Method != http.MethodPost {
-			writeError(w, failure("invalid_input", "POST required"))
-			return
-		}
-
-		if err := operator(p); err != nil {
-			writeError(w, err)
-			return
-		}
-
-		var request struct {
-			Destination string `json:"destination"`
-		}
-		if err = requestJSON(w, r, &request); err != nil {
-			writeError(w, err)
-			return
-		}
-
-		status, err := s.Store.Backup(r.Context(), token, request.Destination)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-
-		writeJSON(w, http.StatusOK, map[string]any{"data": status})
 	default:
-		if !s.relayHTTP(w, r, token, p) && !s.transferHTTP(w, r, token) && !s.notificationHTTP(w, r, token) && !s.herdrBindHTTP(w, r, token) && !s.herdrHTTP(w, r, token) && !s.browserHTTP(w, r, token) && !s.mailHTTP(w, r, token) && !s.taskHTTP(w, r, token) && !s.lifecycleHTTP(w, r, token) {
+		if !s.storageHTTP(w, r, token, p) && !s.relayHTTP(w, r, token, p) && !s.transferHTTP(w, r, token) && !s.notificationHTTP(w, r, token) && !s.herdrBindHTTP(w, r, token) && !s.herdrHTTP(w, r, token) && !s.browserHTTP(w, r, token) && !s.mailHTTP(w, r, token) && !s.taskHTTP(w, r, token) && !s.lifecycleHTTP(w, r, token) {
 			writeError(w, failure("not_found", "endpoint not found"))
 		}
 	}
