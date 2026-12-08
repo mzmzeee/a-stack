@@ -591,32 +591,23 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 		warnings = append(warnings, "Warning: a-stack "+target+" is older than "+current+" and may not open the current database: serve then stops with exit code 4. To go back, run a-stack update --version "+current+", or restore the state.db.pre-vN copy that a schema migration left in the state directory (changes made after it are lost).")
 	}
 
-	data["warnings"] = warnings
-
-	lines = append(lines, warnings...)
 	folders, files := []string{}, []string{}
 	if !noRefresh {
 		var ok bool
 		var refreshWarnings []string
 		folders, files, refreshWarnings, ok = refreshInstalls(exe)
 		warnings = append(warnings, refreshWarnings...)
-
-		data["warnings"] = warnings
-		lines = append(lines, refreshWarnings...)
 		if !ok {
-			warning := "Warning: a-stack " + target + " could not safely refresh the installed skill and Pi/OpenCode files; run a-stack update --refresh with a version that supports it."
-			warnings = append(warnings, warning)
-			data["warnings"] = warnings
-			lines = append(lines, warning)
-		}
-
-		for _, file := range files {
-			lines = append(lines, "Refreshed "+file)
+			warnings = append(warnings, "Warning: a-stack "+target+" could not safely refresh the installed skill and Pi/OpenCode files; run a-stack update --refresh with a version that supports it.")
 		}
 	}
 
-	data["skills"], data["refreshed_files"] = folders, files
-	data["restarted"], data["service_version"] = false, ""
+	lines = append(lines, warnings...)
+	for _, file := range files {
+		lines = append(lines, "Refreshed "+file)
+	}
+
+	data["warnings"], data["skills"], data["refreshed_files"] = warnings, folders, files
 	if !machine {
 		if err := write(data, lines...); err != nil {
 			return err
