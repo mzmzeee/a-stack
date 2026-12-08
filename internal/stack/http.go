@@ -144,8 +144,6 @@ func listenDefault(dir string) (listener net.Listener, notice string, err error)
 	return listener, notice, nil
 }
 
-// Start acquires ownership before SQLite opens; clients never call this. An
-// empty address reuses the last default port when it is free.
 // ServiceGCPercent is the garbage collector target of a long-running service.
 // Its live heap is about 2 MB, so the default of 100 collected about 280 times a
 // second under heavy load. In the heavy-use harness (scripts/bench.py), 400 cut
@@ -160,6 +158,8 @@ func TuneServiceGC() {
 	}
 }
 
+// Start acquires ownership before SQLite opens; clients never call this. An
+// empty address reuses the last default port when it is free.
 func Start(ctx context.Context, dir, address string) (*Service, error) {
 	if !builtWithCgo {
 		return nil, failure("storage_unavailable", "this a-stack was built without cgo, so it cannot open its SQLite database; build it with CGO_ENABLED=1 and a C compiler, or install a release binary")
