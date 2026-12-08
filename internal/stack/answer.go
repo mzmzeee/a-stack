@@ -84,17 +84,13 @@ func (s *Store) AnswerQuestion(ctx context.Context, token string, r AnswerReques
 			return Receipt{}, err
 		}
 
-		var sequence int64
-		if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(sequence),0)+1 FROM mail_messages WHERE task_id=?", task.ID).Scan(&sequence); err != nil {
+		assignees, err := readIDs(ctx, tx, "SELECT agent_id FROM task_assignees WHERE task_id=? ORDER BY agent_id", task.ID)
+		if err != nil {
 			return Receipt{}, err
 		}
 
-		id := opaqueID()
-		if _, err = tx.ExecContext(ctx, "INSERT INTO mail_messages(id,task_id,sequence,sender_kind,sender_id,received_at,body,actor_login,actor_name,priority) VALUES(?,?,?,'operator',NULL,?,?,?,?,'urgent')", id, task.ID, sequence, timestamp, r.Answer, login, name); err != nil {
-			return Receipt{}, err
-		}
-
-		if _, err = tx.ExecContext(ctx, "INSERT INTO mail_mentions(message_id,task_id,recipient_id,notice_state,state_at) SELECT ?,task_id,agent_id,?,? FROM task_assignees WHERE task_id=?", id, NoticePending, timestamp, task.ID); err != nil {
+		id, _, err := insertMail(ctx, tx, p, task.ID, r.Answer, "urgent", assignees)
+		if err != nil {
 			return Receipt{}, err
 		}
 

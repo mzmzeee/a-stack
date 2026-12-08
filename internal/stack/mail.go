@@ -293,6 +293,41 @@ func (s *Store) SendMail(ctx context.Context, token string, r MailSendRequest) (
 	})
 }
 
+// insertMail appends one message to the Task's mail at the next sequence and
+// mentions each recipient. The sender is p: an Agent, or the Operator for a
+// view or Operator credential. Mail sequences are 1..n per Task; see taskColumns.
+func insertMail(ctx context.Context, tx *sql.Tx, p Principal, task, body, priority string, recipients []string) (id string, sequence int64, err error) {
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(sequence),0)+1 FROM mail_messages WHERE task_id=?", task).Scan(&sequence); err != nil {
+		return "", 0, err
+	}
+
+	kind, sender := "agent", any(p.SubjectID)
+	if p.Kind != AgentCapability {
+		kind, sender = "operator", nil
+	}
+
+	login, name := operatorActor(ctx, p)
+	id, timestamp := opaqueID(), now()
+
+	_, err = tx.ExecContext(ctx, "INSERT INTO mail_messages(id,task_id,sequence,sender_kind,sender_id,received_at,body,actor_login,actor_name,priority) VALUES(?,?,?,?,?,?,?,?,?,?)", id, task, sequence, kind, sender, timestamp, body, login, name, priority)
+	if err != nil {
+		return "", 0, err
+	}
+
+	for _, recipient := range recipients {
+		state := NoticePending
+		if recipient == p.SubjectID {
+			state = NoticeSelf
+		}
+
+		if _, err = tx.ExecContext(ctx, "INSERT INTO mail_mentions(message_id,task_id,recipient_id,notice_state,state_at) VALUES(?,?,?,?,?)", id, task, recipient, state, timestamp); err != nil {
+			return "", 0, err
+		}
+	}
+
+	return id, sequence, nil
+}
+
 func appendMailTx(ctx context.Context, tx *sql.Tx, p Principal, r MailSendRequest, names []string) (Receipt, error) {
 	if r.Priority == "" {
 		r.Priority = "normal"
@@ -307,27 +342,9 @@ func appendMailTx(ctx context.Context, tx *sql.Tx, p Principal, r MailSendReques
 		return Receipt{}, err
 	}
 
-	var sequence int64
-	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(sequence),0)+1 FROM mail_messages WHERE task_id=?", r.TaskID).Scan(&sequence); err != nil {
-		return Receipt{}, err
-	}
-
-	id, timestamp := opaqueID(), now()
-
-	_, err = tx.ExecContext(ctx, "INSERT INTO mail_messages(id,task_id,sequence,sender_id,received_at,body,priority) VALUES(?,?,?,?,?,?,?)", id, r.TaskID, sequence, p.SubjectID, timestamp, r.Body, r.Priority)
+	id, sequence, err := insertMail(ctx, tx, p, r.TaskID, r.Body, r.Priority, recipients)
 	if err != nil {
 		return Receipt{}, err
-	}
-
-	for _, recipient := range recipients {
-		state := NoticePending
-		if recipient == p.SubjectID {
-			state = NoticeSelf
-		}
-
-		if _, err = tx.ExecContext(ctx, "INSERT INTO mail_mentions(message_id,task_id,recipient_id,notice_state,state_at) VALUES(?,?,?,?,?)", id, r.TaskID, recipient, state, timestamp); err != nil {
-			return Receipt{}, err
-		}
 	}
 
 	if err = appendMailAcks(ctx, tx, r, id, p.SubjectID, recipients); err != nil {
@@ -390,7 +407,7 @@ func readMailMessage(ctx context.Context, tx *sql.Tx, task string, sequence int6
 	}
 
 	rows.Close()
-	message.Acks, err = readMailAcks(ctx, tx, task, message.ID)
+	message.Acks, _, err = readMailAcks(ctx, tx, "WHERE k.task_id=? AND k.message_id=?", task, message.ID)
 
 	return message, err
 }

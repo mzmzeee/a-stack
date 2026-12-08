@@ -95,7 +95,7 @@ func appendMailAcks(ctx context.Context, tx *sql.Tx, r MailSendRequest, message,
 }
 
 func ackScope(ctx context.Context, tx *sql.Tx, p Principal, r MailAckRequest) (string, error) {
-	task, _, err := resolveReply(ctx, tx, p, MailReplyRequest{MailSendRequest: MailSendRequest{Context: r.Context}, MessageID: r.MessageID})
+	task, _, err := resolveMessage(ctx, tx, p, r.Context, r.MessageID, "")
 	if err != nil {
 		return "", err
 	}
@@ -142,32 +142,32 @@ func (s *Store) AckMail(ctx context.Context, token string, r MailAckRequest) (Re
 	})
 }
 
-// The recipient ID is the authenticated actor; no caller-supplied attribution is accepted.
-func readMailAcks(ctx context.Context, tx *sql.Tx, task, message string) ([]MailAck, error) {
-	query := `SELECT k.message_id,k.task_id,k.recipient_id,a.name,k.due_at,k.acked_at,k.withdrawn_at FROM mail_acks k JOIN agents a ON a.id=k.recipient_id WHERE k.task_id=?`
-	args := []any{task}
-	if message == "" {
-		query += " AND k.acked_at='' AND k.withdrawn_at=''"
-	} else {
-		query += " AND k.message_id=?"
-		args = append(args, message)
-	}
+// pendingAckFilter selects the acknowledgements that are still owed.
+const pendingAckFilter = " AND k.acked_at='' AND k.withdrawn_at=''"
 
-	rows, err := tx.QueryContext(ctx, query+" ORDER BY k.message_id,k.recipient_id LIMIT 501", args...)
+// readMailAcks reads at most 500 acknowledgements; filter follows the join of
+// mail_acks k and agents a. more is true when there are others.
+// The recipient ID is the authenticated actor; no caller-supplied attribution is accepted.
+func readMailAcks(ctx context.Context, tx *sql.Tx, filter string, args ...any) (acks []MailAck, more bool, err error) {
+	rows, err := tx.QueryContext(ctx, "SELECT k.message_id,k.task_id,k.recipient_id,a.name,k.due_at,k.acked_at,k.withdrawn_at FROM mail_acks k JOIN agents a ON a.id=k.recipient_id "+filter+" ORDER BY k.message_id,k.recipient_id LIMIT 501", args...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 
-	result := []MailAck{}
+	acks = []MailAck{}
 	for rows.Next() {
 		var a MailAck
 		if err = rows.Scan(&a.MessageID, &a.TaskID, &a.RecipientID, &a.RecipientName, &a.DueAt, &a.AckedAt, &a.WithdrawnAt); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 
-		result = append(result, a)
+		acks = append(acks, a)
 	}
 
-	return result, rows.Err()
+	if len(acks) > 500 {
+		return acks[:500], true, rows.Err()
+	}
+
+	return acks, false, rows.Err()
 }

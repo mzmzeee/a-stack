@@ -166,14 +166,9 @@ func (s *Store) ReadMail(ctx context.Context, token string, r MailReadRequest) (
 		return empty, err
 	}
 
-	pending, err := readMailAcks(ctx, tx, r.TaskID, "")
+	pending, moreAcks, err := readMailAcks(ctx, tx, "WHERE k.task_id=?"+pendingAckFilter, r.TaskID)
 	if err != nil {
 		return empty, publicError(err)
-	}
-
-	moreAcks := len(pending) > 500
-	if moreAcks {
-		pending = pending[:500]
 	}
 
 	// Reserve the bounded summary in addition to the message page.
@@ -305,31 +300,9 @@ func (s *Store) CheckMail(ctx context.Context, token string, r MailCheckRequest)
 		return empty, err
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT k.message_id,k.task_id,k.recipient_id,a.name,k.due_at,k.acked_at,k.withdrawn_at FROM mail_acks k JOIN agents a ON a.id=k.recipient_id JOIN task_assignees x ON x.task_id=k.task_id AND x.agent_id=k.recipient_id WHERE x.session_id=? AND k.recipient_id=? AND k.acked_at='' AND k.withdrawn_at='' ORDER BY k.message_id LIMIT 501`, r.SessionID, p.SubjectID)
+	result.PendingAcks, result.MoreAcks, err = readMailAcks(ctx, tx, "JOIN task_assignees x ON x.task_id=k.task_id AND x.agent_id=k.recipient_id WHERE x.session_id=? AND k.recipient_id=?"+pendingAckFilter, r.SessionID, p.SubjectID)
 	if err != nil {
 		return empty, publicError(err)
-	}
-
-	for rows.Next() {
-		var a MailAck
-		if err = rows.Scan(&a.MessageID, &a.TaskID, &a.RecipientID, &a.RecipientName, &a.DueAt, &a.AckedAt, &a.WithdrawnAt); err != nil {
-			rows.Close()
-			return empty, publicError(err)
-		}
-
-		result.PendingAcks = append(result.PendingAcks, a)
-	}
-
-	err = rows.Err()
-	rows.Close()
-
-	if err != nil {
-		return empty, publicError(err)
-	}
-
-	result.MoreAcks = len(result.PendingAcks) > 500
-	if result.MoreAcks {
-		result.PendingAcks = result.PendingAcks[:500]
 	}
 
 	used := jsonBytes(result)

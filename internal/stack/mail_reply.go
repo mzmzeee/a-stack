@@ -19,11 +19,13 @@ type MailReplyResult struct {
 	Audience  string `json:"audience"`
 }
 
-// resolveReply checks the parent in the caller's fixed Session, including on retry.
-func resolveReply(ctx context.Context, tx *sql.Tx, p Principal, r MailReplyRequest) (Task, string, error) {
+// resolveMessage finds a message in the caller's fixed Session, including on
+// retry, and returns its Task, which the caller must be assigned to, and its
+// sender. A non-empty task must name that Task.
+func resolveMessage(ctx context.Context, tx *sql.Tx, p Principal, ref Context, messageID, task string) (Task, string, error) {
 	var taskID, sender string
 
-	err := tx.QueryRowContext(ctx, `SELECT m.task_id, COALESCE(m.sender_id,'') FROM mail_messages m JOIN tasks t ON t.id=m.task_id WHERE m.id=? AND t.session_id=?`, r.MessageID, r.SessionID).Scan(&taskID, &sender)
+	err := tx.QueryRowContext(ctx, `SELECT m.task_id, COALESCE(m.sender_id,'') FROM mail_messages m JOIN tasks t ON t.id=m.task_id WHERE m.id=? AND t.session_id=?`, messageID, ref.SessionID).Scan(&taskID, &sender)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, "", failure("not_found", "message not found in this Session")
 	}
@@ -32,16 +34,16 @@ func resolveReply(ctx context.Context, tx *sql.Tx, p Principal, r MailReplyReque
 		return Task{}, "", err
 	}
 
-	task, err := ReadAssignedTask(ctx, tx, p, r.Context, taskID)
+	t, err := ReadAssignedTask(ctx, tx, p, ref, taskID)
 	if err != nil {
 		return Task{}, "", err
 	}
 
-	if r.TaskID != "" && r.TaskID != taskID {
+	if task != "" && task != taskID {
 		return Task{}, "", failure("invalid_input", "--task conflicts with the original message's Task")
 	}
 
-	return task, sender, nil
+	return t, sender, nil
 }
 
 func (s *Store) ReplyMail(ctx context.Context, token string, r MailReplyRequest) (MailReplyResult, error) {
@@ -53,7 +55,7 @@ func (s *Store) ReplyMail(ctx context.Context, token string, r MailReplyRequest)
 	explicit := append(append([]string{}, r.Mentions...), r.AckFrom...)
 	names, prepareErr := mentionNames(r.Body, explicit)
 	resolve := func(ctx context.Context, tx *sql.Tx, p Principal) (string, error) {
-		task, sender, err := resolveReply(ctx, tx, p, r)
+		task, sender, err := resolveMessage(ctx, tx, p, r.Context, r.MessageID, r.TaskID)
 		if err == nil {
 			result.TaskID, result.TaskTitle = task.ID, task.Title
 		}
