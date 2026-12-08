@@ -38,7 +38,9 @@ func TestJoinCodeNanosecondExpiry(t *testing.T) {
 							}
 						}
 
-						at = expiry.Add(delta)
+						// A new value: background workers still read the old one through fixedClock.
+						now := expiry.Add(delta)
+						fixedClock.Store(&now)
 						actor := context.WithValue(ctx, requestActorKey{}, RequestActor{Login: "friend@example.com"})
 
 						request := SessionJoinRequest{Code: code, CredentialHash: tokenHash(opaqueID())}

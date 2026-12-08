@@ -94,7 +94,7 @@ CGO_ENABLED=1 go install github.com/mzmzeee/a-stack/cmd/a-stack@latest
 ```
 
 - It needs a C compiler, such as `gcc`, on macOS the Xcode command line tools (`xcode-select --install`), or on Windows a MinGW-w64 `gcc` on the `PATH`, because SQLite is built in with cgo. Without one, the build fails. Without `CGO_ENABLED=1` and without a C compiler, Go builds without cgo, and `a-stack serve` stops and says that it was built without cgo.
-- It needs Go 1.27.3 or later. An older `go` downloads that version itself, unless `GOTOOLCHAIN=local` is set.
+- It needs Go 1.27.4 or later. An older `go` downloads that version itself, unless `GOTOOLCHAIN=local` is set.
 - It installs the binary in `$(go env GOBIN)`, or `~/go/bin` when `GOBIN` is not set. Make sure that folder is on your `PATH`.
 - The build takes about a minute. `a-stack version` shows the release, such as `v0.1.4`. Use `@vX.Y.Z` instead of `@latest` for another version.
 - The binary uses your system's C library, like a [build from source](#build-from-source). It does not check the release signature; Go checks the module against the Go checksum database instead.
@@ -467,7 +467,7 @@ Windows support is new. CI is configured to run the tests on Windows x64 and sta
 You need these only to build from source:
 
 - Linux, macOS 13 or later, or Windows 10 or later
-- Go 1.27.3 with cgo (`CGO_ENABLED=1`) and a C compiler. On macOS, install the Xcode command line tools with `xcode-select --install`. A binary built without cgo cannot open its database: `serve` stops and says that it was built without cgo. On Windows, put a MinGW-w64 `gcc`, such as the one from [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) or MSYS2, on your `PATH`.
+- Go 1.27.4 with cgo (`CGO_ENABLED=1`) and a C compiler. On macOS, install the Xcode command line tools with `xcode-select --install`. A binary built without cgo cannot open its database: `serve` stops and says that it was built without cgo. On Windows, put a MinGW-w64 `gcc`, such as the one from [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) or MSYS2, on your `PATH`.
 
 SQLite 3.53.4 is built into the binary from `github.com/mattn/go-sqlite3`. Do not build with the `libsqlite3` tag.
 
@@ -476,7 +476,7 @@ SQLite 3.53.4 is built into the binary from `github.com/mattn/go-sqlite3`. Do no
 Run this command in the repository root:
 
 ```sh
-GOTOOLCHAIN=go1.27.3 CGO_ENABLED=1 go build -o a-stack ./cmd/a-stack
+GOTOOLCHAIN=go1.27.4 CGO_ENABLED=1 go build -o a-stack ./cmd/a-stack
 ```
 
 This binary uses your system's C library. To build the static release binary, see [Releasing](../CONTRIBUTING.md#releasing).

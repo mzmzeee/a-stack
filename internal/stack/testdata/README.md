@@ -10,4 +10,4 @@ To regenerate, unpack `git archive v0.1.7` outside this checkout. Add a temporar
 4. Call `s.ChangeOrders` with operation ID `fixture-orders-set`, expected revision 1 and body `Keep the fixture data.`.
 5. Write this file with `s.db.Exec("VACUUM INTO ?", destination)`.
 
-Run only that test with `GOTOOLCHAIN=go1.27.3 go test ./internal/stack -run TestGenerateV017UpgradeFixture -count=1`. Random IDs and timestamps will differ. `TestMigration10FromV017` checks every retained row before and after migration and in the schema 9 rollback copy.
+Run only that test with `GOTOOLCHAIN=go1.27.4 go test ./internal/stack -run TestGenerateV017UpgradeFixture -count=1`. Random IDs and timestamps will differ. `TestMigration10FromV017` checks every retained row before and after migration and in the schema 9 rollback copy.

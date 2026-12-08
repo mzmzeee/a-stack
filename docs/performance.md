@@ -66,7 +66,7 @@ Schema 8 stores Task texts and Task mail in rowid tables, and new Tasks no longe
 ## Run it
 
 ```sh
-GOTOOLCHAIN=go1.27.3 python3 scripts/bench.py --out /absolute/path/outside/the/repo --quick
+GOTOOLCHAIN=go1.27.4 python3 scripts/bench.py --out /absolute/path/outside/the/repo --quick
 ```
 
 The idle-poll measurement reuses the server's snapshot ETag, including its time-dependent archive mark, and requires an empty HTTP 304 response. The CLI creates and updates each Agent's identity-bound mail cursor file before steady load. The run exits nonzero if any steady-load CLI request fails, except a revision conflict followed by a successful retry. Conflicts are counted separately per level; an exhausted retry is an error too. `cli-calls.csv` retains each attempt, including failed and retried ones.

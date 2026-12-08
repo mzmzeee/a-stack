@@ -11,7 +11,7 @@ cp .golangci.yml .prettierrc.json .editorconfig ruff.toml "$fixture/"
 ln -s "$root/.tmp/bin" "$fixture/.tmp/bin"
 cd "$fixture"
 git init -q
-printf 'module example.com/format\n\ngo 1.27.3\n' >go.mod
+printf 'module example.com/format\n\ngo 1.27.4\n' >go.mod
 printf 'package main\n\nfunc main() {}\n' >cmd/example/main.go
 printf 'const x = 1;\nconsole.log(x);\n' >internal/stack/browser/app.js
 printf 'body {\n  color: red;\n}\n' >internal/stack/browser/app.css

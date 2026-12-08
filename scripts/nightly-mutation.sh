@@ -2,7 +2,7 @@
 # Targeted pilot, not a score gate. Keep lived/uncovered/timeout results for review.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export GOTOOLCHAIN=go1.27.3 CGO_ENABLED=1
+export GOTOOLCHAIN=go1.27.4 CGO_ENABLED=1
 mkdir -p .tmp/bin .tmp/nightly
 export GOBIN="$PWD/.tmp/bin"
 go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0

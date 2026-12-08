@@ -5,16 +5,16 @@
 # Writes dist/a-stack_OS_ARCH.tar.gz, or dist/a-stack_windows_ARCH.zip.
 # On Linux it needs Docker; the build runs in a pinned Alpine Go image so the
 # binary links musl statically and runs on any Linux.
-# On macOS it needs Go 1.27.3 and the Xcode command line tools. The binary
+# On macOS it needs Go 1.27.4 and the Xcode command line tools. The binary
 # links only the system libraries and runs on macOS 13 or later.
-# For Windows it needs Go 1.27.3, curl, xz and zip; it downloads the pinned
+# For Windows it needs Go 1.27.4, curl, xz and zip; it downloads the pinned
 # llvm-mingw C toolchain to .tmp once. The binary links its C runtime
 # statically and needs only the DLLs of Windows 10 and later. It cannot run
 # here, so the release workflow runs it on Windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-IMAGE=golang:1.27.3-alpine@sha256:b8c9b82affbbb82a020bbcf998dad2ba9516944ac7e883524642a481a9505e9c
+IMAGE=golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
 # The C toolchain from Alpine 3.24, the image's release, pinned so that a
 # build does not change silently. When Alpine replaces one of these versions,
 # apk add fails; then pin the new version (apk policy gcc musl-dev binutils).

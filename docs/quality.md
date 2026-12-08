@@ -10,7 +10,7 @@ The script stops at the first failure and exits nonzero. Runtime depends on the 
 
 ## Prerequisites
 
-- Go 1.27.3 toolchain, `CGO_ENABLED=1` and a C compiler (the script sets `GOTOOLCHAIN` and `CGO_ENABLED`).
+- Go 1.27.4 toolchain, `CGO_ENABLED=1` and a C compiler (the script sets `GOTOOLCHAIN` and `CGO_ENABLED`).
 - Python 3 and `findmnt` for the validation runner.
 - Node.js with `npx`, for oxlint.
 - `uv` with `uvx`, for Ruff and ShellCheck.

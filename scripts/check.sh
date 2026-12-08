@@ -2,7 +2,7 @@
 # Run the a-stack quality checks. Stops at the first failure with a nonzero exit.
 # Developer tools are pinned below and installed or cached outside source control
 # (.tmp/bin, the npm cache and the uv cache); nothing is installed globally.
-# Needs the Go 1.27.3 toolchain, a C compiler, Python 3, Node.js (npx), uv (uvx),
+# Needs the Go 1.27.4 toolchain, a C compiler, Python 3, Node.js (npx), uv (uvx),
 # findmnt, and network access for first installs and the Go vulnerability database.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,7 +31,7 @@ GITLEAKS=v8.30.1
 ACTIONLINT=v1.7.12
 ZIZMOR=1.31.1
 
-export GOTOOLCHAIN=go1.27.3 CGO_ENABLED=1 GOBIN="$PWD/.tmp/bin"
+export GOTOOLCHAIN=go1.27.4 CGO_ENABLED=1 GOBIN="$PWD/.tmp/bin"
 export PYTHONPYCACHEPREFIX="$PWD/.tmp/pycache" npm_config_loglevel=error
 mkdir -p .tmp
 
