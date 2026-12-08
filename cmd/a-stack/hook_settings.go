@@ -1,0 +1,49 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/mzmzeee/a-stack/internal/stack"
+)
+
+// harnessHookCommand tags command with its harness. Codex on Windows runs
+// hook commands in PowerShell, which needs the call operator & to run a
+// quoted program path.
+// shortcut: PowerShell escapes a single quote unlike sh does, so a
+// path with a single quote breaks there; quote per shell if anyone needs it.
+func harnessHookCommand(command, harness, goos string) string {
+	if harness == "codex" && goos == "windows" && !strings.HasPrefix(command, "& ") {
+		command = "& " + command
+	}
+
+	return command + " --harness " + harness
+}
+
+// lockHookSettings serializes the read, merge and write of hook settings on
+// this machine, so two installs or uninstalls never drop each other's hooks.
+// It holds a lock on the a-stack hook cache folder, which stays out of the
+// user's settings folders.
+func lockHookSettings() (func(), error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return nil, invalid("cannot find the user cache folder")
+	}
+
+	dir := filepath.Dir(hookCacheDir(cache, "agent"))
+	if err = os.MkdirAll(dir, 0o700); err != nil {
+		return nil, invalid("cannot create the hook lock folder " + printable(dir) + ": " + err.Error())
+	}
+
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if release, ok := tryLock(dir); ok {
+			return release, nil
+		}
+
+		if time.Now().After(deadline) {
+			return nil, &stack.Error{Code: "storage_unavailable", Message: "another hook install or uninstall holds the lock on " + dir, Retryable: true}
+		}
+	}
+}
