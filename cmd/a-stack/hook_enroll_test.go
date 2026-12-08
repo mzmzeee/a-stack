@@ -496,6 +496,22 @@ func TestHookEnrollRequiresInstalledHooks(t *testing.T) {
 		t.Fatalf("reinstall: %s", errout)
 	}
 
+	// Hooks without their --harness tag, from a release before it, drop every
+	// event, as hook status says, so enroll refuses them too.
+	project := filepath.Join(f.project, ".claude", "settings.local.json")
+	tagged, err := os.ReadFile(project)
+	if err != nil || os.WriteFile(project, bytes.ReplaceAll(tagged, []byte(" --harness claude"), nil), 0o600) != nil {
+		t.Fatal("untagged hooks fixture")
+	}
+
+	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 2 || !strings.Contains(errout, "from an older release") || !strings.Contains(errout, "update --refresh") {
+		t.Fatalf("enroll over untagged hooks: %d %s", code, errout)
+	}
+
+	if os.WriteFile(project, tagged, 0o600) != nil {
+		t.Fatal("restore tagged hooks")
+	}
+
 	// The folder's hooks belong to another Agent.
 	other := t.TempDir()
 	peerFile := filepath.Join(filepath.Dir(f.workerFile), "peer.json")

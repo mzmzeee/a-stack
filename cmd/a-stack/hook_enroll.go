@@ -324,7 +324,7 @@ func (h *hookInstall) requireInstalledHooks() error {
 	}
 
 	generation := credentialGeneration(h.identity.credential)
-	otherAgent, oldCredential := false, false
+	otherAgent, oldCredential, untagged := false, false, false
 	for _, hook := range hooks {
 		switch {
 		case hook.identity.worktree != h.identity.worktree:
@@ -332,9 +332,15 @@ func (h *hookInstall) requireInstalledHooks() error {
 			otherAgent = true
 		case !hook.forAgent(h.identity.agent, generation):
 			oldCredential = true
+		case !strings.HasSuffix(hook.command, " --harness "+harness):
+			untagged = true // a hook without its harness drops every event
 		default:
 			return nil
 		}
+	}
+
+	if untagged {
+		return invalid("the a-stack hooks for " + printable(h.identity.worktree) + " are from an older release; run a-stack update --refresh, or hook install there again")
 	}
 
 	if oldCredential {
