@@ -892,3 +892,44 @@ func TestMigrationTableHasEveryVersion(t *testing.T) {
 		}
 	}
 }
+
+// TestBackupLeavesTheServiceWritable writes while a backup copies the
+// database: the backup must not hold the service's one connection.
+func TestBackupLeavesTheServiceWritable(t *testing.T) {
+	s, _, c := startTest(t)
+	execTest(t, s.Store, "CREATE TABLE filler(b BLOB)")
+
+	for range 32 {
+		execTest(t, s.Store, "INSERT INTO filler VALUES(randomblob(1048576))")
+	}
+
+	parent := privateTestDir(t)
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Store.Backup(ctx, c.Token, filepath.Join(parent, "backup.db"))
+		done <- err
+	}()
+
+	for started := false; !started; {
+		matches, _ := filepath.Glob(filepath.Join(parent, ".a-stack-backup-*"))
+		started = len(matches) > 0
+
+		select {
+		case err := <-done:
+			t.Fatal("the backup ended before the copy was seen", err)
+		default:
+		}
+	}
+
+	execTest(t, s.Store, "INSERT INTO filler VALUES(x'00')")
+
+	select {
+	case err := <-done:
+		t.Fatal("the write waited for the whole backup", err)
+	default:
+	}
+
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

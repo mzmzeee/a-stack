@@ -78,7 +78,7 @@ func (s *Store) Status() (StorageStatus, error) {
 // domain records; retry with an existing destination conflicts, never overwrites.
 func (s *Store) Backup(ctx context.Context, token, destination string) (StorageStatus, error) {
 	empty := StorageStatus{}
-	if !filepath.IsAbs(destination) || filepath.Clean(destination) == s.path {
+	if !filepath.IsAbs(destination) {
 		return empty, failure("invalid_input", "backup destination must be a new absolute filename")
 	}
 
@@ -110,13 +110,7 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 		return empty, storageError(err)
 	}
 
-	conn, err := s.db.Conn(ctx)
-	if err != nil {
-		return empty, storageError(err)
-	}
-	defer conn.Close()
-
-	p, err := authenticate(ctx, conn, token)
+	p, err := authenticate(ctx, s.db, token)
 	if err != nil {
 		return empty, err
 	}
@@ -133,7 +127,15 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 	staging := f.Name()
 	defer func() { f.Close(); os.Remove(staging) }()
 
-	if _, err = conn.ExecContext(ctx, "VACUUM main INTO ?", staging); err != nil {
+	// The copy reads a WAL snapshot on its own read-only handle, so the
+	// service's one connection keeps serving hooks, mail and Tasks meanwhile.
+	source, err := sql.Open("sqlite3", fileURI(s.path)+"?mode=ro&_busy_timeout=5000")
+	if err == nil {
+		_, err = source.ExecContext(ctx, "VACUUM main INTO ?", staging)
+		err = errors.Join(err, source.Close())
+	}
+
+	if err != nil {
 		return empty, storageError(err)
 	}
 
@@ -145,9 +147,17 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 	var integrity string
 
 	err = backup.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity)
-	closeErr := backup.Close()
-	if err != nil || closeErr != nil || integrity != "ok" || f.Sync() != nil {
-		return empty, storageError()
+	err = errors.Join(err, backup.Close())
+	if err == nil && integrity != "ok" {
+		err = errors.New("backup integrity check failed")
+	}
+
+	if err == nil {
+		err = f.Sync()
+	}
+
+	if err != nil {
+		return empty, storageError(err)
 	}
 
 	// Publish only a complete, checked snapshot, and never clobber a prior one.

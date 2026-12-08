@@ -20,6 +20,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 ### Fixed
 
 - `task status` keeps a reason that reads "Not started" when the Task moves to Working or Cancelled. Before, the first status change of a new Task dropped that reason and showed it as empty. Tasks that hit the bug before this release keep the empty reason until their next status change.
+- `storage backup` copies the database on its own read-only connection. Hooks, mail and Task commands keep working while it runs; before, they waited for the whole backup and could time out on a large database.
 - Listing linked sessions retries only links that hit the shortened probe limit. On Windows, a full-length probe could time out a moment before the shared deadline and start a second round of probes against the offline links.
 - On Windows, Codex hook commands start with the PowerShell call operator `&`, so PowerShell runs them.
 - `hook enroll --help` no longer says that the harness flags default to Claude Code and Codex; without a flag, enroll uses the one harness it finds. `hook status --help` says the harness flags default to all harnesses and that `--native-session` checks a session. `herdr bind --help` names the value of `--notices` instead of `VALUE`.
