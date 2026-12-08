@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -303,6 +304,37 @@ func TestHookInstallKeepsTwoAgentsHooksInOneFolder(t *testing.T) {
 
 	if s := readSettings(t, claude); len(s.Hooks) != 0 {
 		t.Fatalf("folder-wide uninstall left hooks: %+v", s.Hooks)
+	}
+}
+
+// Concurrent installs of two Agents in one folder keep both Agents' hooks.
+func TestHookInstallConcurrentAgentsKeepBothHooks(t *testing.T) {
+	f := newTeam(t)
+	home := hookHome(t)
+	t.Chdir(f.project)
+	claude := filepath.Join(home, ".claude", "settings.json")
+
+	peerFile := filepath.Join(filepath.Dir(f.workerFile), "peer.json")
+	peer := f.receipt(f.orchFile, f.scoped("agent", "register", "--name", "03-peer", "--new-credential-file", peerFile, "--operation-id", "hook-concurrent-peer")...).ResourceID
+
+	for range 5 {
+		var wg sync.WaitGroup
+		for _, credential := range []string{f.workerFile, peerFile} {
+			wg.Go(func() {
+				if _, errout, code := f.run("", "hook", "install", "--claude", "--credential-file", credential); code != 0 {
+					t.Error("concurrent install:", errout)
+				}
+			})
+		}
+
+		wg.Wait()
+
+		stops := strings.Join(commands(readSettings(t, claude), "Stop"), "\n")
+		if !strings.Contains(stops, " --agent "+f.worker+" ") || !strings.Contains(stops, " --agent "+peer+" ") {
+			t.Fatalf("a concurrent install lost an Agent's hooks: %s", stops)
+		}
+
+		runSkill(t, "hook", "uninstall", "--claude")
 	}
 }
 

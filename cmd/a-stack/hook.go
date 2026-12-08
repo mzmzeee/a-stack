@@ -600,6 +600,23 @@ func (h *hookInstall) run(ctx context.Context) error {
 		return err
 	}
 
+	// Uninstall never writes a missing file, so it needs no lock, and leaves
+	// no lock folder behind, when no settings file exists.
+	locked := !h.remove
+	for _, file := range files {
+		if _, err := os.Lstat(file); err == nil {
+			locked = true
+		}
+	}
+
+	if locked {
+		release, err := lockHookSettings()
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+
 	done := []string{}
 	for _, harness := range []string{"claude", "codex", "pi", "opencode"} {
 		file, ok := files[harness]
@@ -811,6 +828,32 @@ func (h *hookInstall) command(ctx context.Context) (string, error) {
 	parts = append(parts, "--worktree", quotePath(id.worktree))
 
 	return strings.Join(parts, " "), nil
+}
+
+// lockHookSettings serializes the read, merge and write of hook settings on
+// this machine, so two installs or uninstalls never drop each other's hooks.
+// It holds a lock on the a-stack hook cache folder, which stays out of the
+// user's settings folders.
+func lockHookSettings() (func(), error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return nil, invalid("cannot find the user cache folder")
+	}
+
+	dir := filepath.Dir(hookCacheDir(cache, "agent"))
+	if err = os.MkdirAll(dir, 0o700); err != nil {
+		return nil, invalid("cannot create the hook lock folder " + printable(dir) + ": " + err.Error())
+	}
+
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if release, ok := tryLock(dir); ok {
+			return release, nil
+		}
+
+		if time.Now().After(deadline) {
+			return nil, &stack.Error{Code: "storage_unavailable", Message: "another hook install or uninstall holds the lock on " + dir, Retryable: true}
+		}
+	}
 }
 
 // isOurs reports whether a hook command is an a-stack hook for worktree and
