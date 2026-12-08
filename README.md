@@ -13,7 +13,7 @@ When several Agents work on one project, you soon lose track of who is doing wha
 
 Reports, Task mail and answered questions stay when an Agent compacts, crashes or hits its limit, so a new Agent can pick up where the last one stopped.
 
-Works with Claude Code, Codex, Pi and OpenCode (with hooks; Pi and OpenCode hooks need Linux or macOS), [Herdr](https://herdr.dev) (optional, not on Windows) and any agent with a shell, such as Copilot CLI, Cursor CLI or Gemini CLI. Runs on Linux, macOS and Windows.
+Works with any agent that has a shell, such as Claude Code, Codex, Pi, OpenCode, Copilot CLI, Cursor CLI or Gemini CLI. Claude Code and Codex also get hooks on every system, and Pi and OpenCode on Linux and macOS. [Herdr](https://herdr.dev) is optional and does not run on Windows. a-stack runs on Linux, macOS and Windows.
 
 ![Demo in eight captioned steps, with a terminal above the browser view and an arrow on each change. 1, a-stack new creates a Session for an OAuth login and opens the Now tab; the Session header collapses with its arrow and opens again. 2, the Orchestrator adds four Tasks, which wait in the Waiting column. 3, the Agents 02-backend and 03-frontend start work, and their Tasks move to Working. 4, 02-backend sends Task mail to @03-frontend, 03-frontend replies, and the Task details show both messages with the mention highlighted. 5, 02-backend asks "GitHub or Google first?", the Task moves to Needs you and the button says Needs you (1). 6, after the answer the Task is Working again. 7, a real Stop hook asks the Agent to report its work, then a mail nudge prompts it to read new Task mail. 8, a-stack -r picks another Session, which also has a question for you.](docs/images/demo.gif)
 

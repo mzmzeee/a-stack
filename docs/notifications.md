@@ -47,13 +47,23 @@ a-stack relay --config /private/relay.json
 a-stack relay --config /private/relay.json --once
 ```
 
-The config accepts 1–64 distinct absolute credential paths. It never discovers credentials. The foreground process reloads config, polls each eligible entry no sooner than five seconds plus jitter, and schedules at most four attempts per tick in round-robin order. HTTP calls have ten-second deadlines. Service failures back off up to sixty seconds plus jitter; longer valid retry deadlines are retained. Unauthorized or malformed responses park an entry until its credential or config changes. Windows refuses relay before opening its config.
+Run the relay on the machine where the Agents' panes are. List only the credential files of those Agents: 1 to 64 different absolute paths. The relay never looks for credentials itself. Do not copy, edit or delete the files under `a-stack/relay/` in your user config folder: the relay uses them to hold back notices. Windows has no relay; `relay` stops there before it opens its config.
 
-Machine-local enrollment and interval records live beneath the platform user config directory at `a-stack/relay/`. Their filenames hash the credential path or database/Agent identity. Do not copy, edit or delete these records to bypass a hold. An OS lock serializes attempts for one database/Agent, across binding generations. Before begin, the relay atomically persists an eleven-minute minimum interval. A restart cannot execute an old grant, even when the service fabricates another grant. Missing/corrupt interval data and detected backward clocks disable input; explicit repair must preserve any outstanding interval.
+The relay runs in the foreground. It reloads its config and polls each entry at most every 5 seconds, plus jitter. Each pass tries at most 4 entries, in turn. HTTP calls time out after 10 seconds. After a service failure, the relay waits longer each time, up to 60 seconds plus jitter, and it keeps a longer valid retry time that the service gives. An unauthorized or malformed response stops an entry until its credential or the config changes.
 
-An exact enrollment retry uses the same operation ID, revision, credential and staged local capture. A missing or mismatched capture, or replacement of an existing relay binding, requires the Operator to clear the runtime and rotate the credential, followed by fresh local enrollment using the new credential file. Transfer clears all runtime bindings; enroll afresh at the destination. Transfer does not clear mail budgets or pane holds.
+Limits:
 
-The server remains trusted for mail eligibility: it can fabricate one generic wake on an opted-in pane. It cannot select local executable/socket/pane paths or prompt text. Copying an Agent credential alone does not supply the machine secret, but copying the complete credential and enrollment bundle defeats this bearer boundary. Herdr has no atomic expected-occupant check: closure, rebinding or suspend can race after the last check of an already authorized prompt. No exactly-once delivery or cancellation guarantee is made. Native suspend/clock behavior requires platform validation; ordinary mail checks remain the fallback.
+- An Agent gets at most one relayed notice every 11 minutes.
+- Herdr cannot check who is in a pane at the moment of input. A pane that closes, rebinds or suspends just after the last check can still get a prompt that was already authorized.
+- a-stack does not promise that a notice arrives exactly once, or that a notice can be cancelled. When a notice is lost, `mail check` still shows the mail.
+
+To retry an enrollment, use the same operation ID, revision, credential and saved local capture. If the capture is missing or does not match, or the Agent already has a relay binding, the Operator must clear the runtime and give the Agent a new credential. Then enroll again with the new credential file. A Session transfer clears all runtime bindings, so enroll again at the destination. A transfer keeps mail budgets and pane holds.
+
+### How relay stays safe
+
+The relay keeps its enrollment and interval records under `a-stack/relay/` in the platform's user config folder. Their file names are hashes of the credential path or of the database and Agent identity. An operating system lock lets only one attempt run at a time for one database and Agent, also across binding generations. Before it begins an attempt, the relay saves the 11-minute minimum interval. After a restart, the relay does not run an old grant, even when the service makes up a new one. When the interval data is missing or damaged, or the clock went back, the relay types nothing. A repair must keep any interval that has not ended.
+
+The server still decides which mail can wake a pane. A dishonest server can send one generic wake to a pane that opted in. It cannot choose the local executable, socket or pane, or the prompt text. A copied Agent credential does not hold the machine secret, but a copy of the credential together with the enrollment files does. Suspend and clock changes are not yet tested on each platform.
 
 ## Supported combinations
 

@@ -6,13 +6,14 @@ The release workflow uses the section of a version as the notes of its GitHub re
 
 ## [Unreleased]
 
-Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy) before migrating schema 15 to 16. Allow the usual three-times-database free space. Older binaries cannot open schema 16; rollback requires the pre-migration copy and loses later changes. Previously submitted mentions conservatively consume their extra-notice allowance because older transfers may have discarded that history. Existing pane cooldowns are preserved.
+Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy), then migrates schema 15 to 16. It needs free space of three times the size of `state.db`. Older versions cannot open schema 16: to go back, restore that copy, and changes made after it are lost. Mentions sent before the upgrade get no extra Herdr notice. Existing pane cooldowns stay.
 
 ### Changed
 
 - Several Agents can have hooks in one folder. `hook install` replaces only the installing Agent's hooks there and keeps the others'. `hook uninstall --credential-file FILE` or `--agent ID` removes only that Agent's hooks; it matches the installed commands locally, so it works while the service is down. Without either, it still removes every Agent's hooks for the folder. `--name` needs `--credential-file`. One machine-wide lock covers hook install, uninstall and refresh, so two concurrent installs keep both Agents' hooks and a refresh never drops them.
 - `hook enroll` refuses unless `hook status` would show this Agent's hooks as installed for the folder: it names hooks of another Agent and hooks of an older credential, and asks for `hook install` first.
 - `mail check --cursor-file` leaves out your own messages, still moves the cursor past them, and counts them in `own_skipped`. Own mail is matched by the sender's Agent ID. A check without a cursor file still shows every message.
+- Finished and archived Tasks still take description, report, reference and mail changes. Status and claim changes need `task reopen` first.
 - `a-stack new --orchestrator` creates a private folder next to the credential, names it in the brief for the mail cursor file, and installs Claude Code hooks with `--project`. On Windows it offers only Claude Code and Codex hooks and has no Herdr clause.
 - The browser view's script and style sheet are split into smaller files: `app.js` is now an ES module that loads nine others, and `app.css` loads with `cards.css` and `panels.css`. The view looks and works the same; the service serves each file under `/assets/` with its own ETag.
 
@@ -24,7 +25,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 - Hook commands read hook settings files of up to 64 MiB, so `hook status` and `hook enroll` read files over 1 MiB. A larger file is refused with an error that names it.
 - Local extra notices retain their allowance after a definite pre-input failure, such as a blocked pane or a process that cannot start. Successful, uncertain and crash-recovered extra attempts remain consumed.
 - Schema 16 upgrades accept unattached Agents with machine-only display metadata while still rejecting malformed or colliding attached runtimes. Shared-ingress bindings stay remote even when tagged devices supply no login attribution; hook-only enrollment and focus never probe their sockets on the server.
-- Transfers use format 2 and clear every imported runtime attachment, including same-machine bindings; Agents must bind or enroll afresh with the new credentials. Machine labels, consumed extra-notice budgets and pane cooldowns survive. Portable snapshots omit routing and relay proofs, while a source fingerprint fences lease, binding and hold changes before sealing. Both services must run matching schema and transfer formats.
+- Session transfers use format 2. They drop every runtime attachment, also on the same machine, so each Agent must bind or enroll again with its new credential. Machine labels, used extra-notice budgets and pane cooldowns stay. Portable snapshots leave out routing and relay proofs. A source fingerprint makes the transfer fail when a lease, binding or hold changes before it is sealed. Both services must run the same schema and transfer format.
 - Extra-notice budgets no longer depend on machine-local delivery history. Successful pane delivery records a portable cooldown that survives clearing or rebinding an Agent. Relay-ready bindings namespace runtime identities by machine and are never probed or focused through the server's local Herdr.
 
 ### Added
@@ -32,8 +33,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 - `a-stack mcp --cursor-file FILE` keeps the `mail_check` read position in FILE, so the model handles no cursors. The server saves FILE only after its reply is written and refuses a `cursors` argument. New MCP tools: `task_reopen`, `mail_reply`, `mail_ack`, `task_claim` and `task_unclaim`.
 - Foreground `relay --config FILE [--once]` and local `herdr bind --relay --notices pane` enrollment. Explicit private credential lists, pinned local targets, persistent minimum intervals and bounded polling keep remote delivery off the server's Herdr; Windows refuses relay. Notification status identifies relay targets even without a server adapter.
 - Body-free per-Agent relay claim/begin/result API with one-use begin grants, machine-bound proof, durable cooldowns and explicit delivery ownership. Startup, lease expiry, rebinding and transfer sealing retire begun relay work as uncertain rather than retrying input.
-- `mail wait --cursor-file FILE` waits for addressed unread mail without advancing the cursor or marking mail read, with `--all`, a 30-minute default timeout (exit 5), gentle polling and rate-limit backoff. Orchestrators without notices can keep it running in a harness background tool. Finished and archived Tasks remain writable for descriptions, reports, references and mail; status and claim changes require reopening.
-- Permanent endpoint-by-caller and Session/Task-state-by-command regression matrices, with a bounded fail-closed router/command syntax contract (including prefix routes and table writes), independent source checks, live schema state checks and transfer refusal-before-body-read assertions. Bounded hook/MCP adapter cases cover closed-Session silence and Session/Task tool admission.
+- `mail wait --cursor-file FILE` waits for addressed unread mail without advancing the cursor or marking mail read, with `--all`, a 30-minute default timeout (exit 5), polling every 5 seconds that slows to every 30 seconds, and backoff when rate limited. Orchestrators without notices can keep it running in a harness background tool.
 
 ## [0.1.9] - 2026-10-31
 
