@@ -245,8 +245,8 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 		return false, nil
 	}
 
-	// Groups and hooks stay raw, so only a changed hook and the group that
-	// holds it are written again; their siblings keep their key order.
+	// Groups and hooks stay raw, and a changed hook or group gets only its one
+	// new value, so every object keeps its key order.
 	changed := false
 	for event, raw := range events {
 		var groups []json.RawMessage
@@ -276,15 +276,23 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 				}
 
 				if updated != "" && updated != command {
-					hook["command"], _ = marshalSettings(updated)
-					hooks[k], _ = marshalSettings(hook)
+					value, _ := marshalSettings(updated)
+					if hooks[k], err = setJSONKey(rawHook, "command", value); err != nil {
+						return false, err
+					}
+
 					groupChanged = true
 				}
 			}
 
 			if groupChanged {
-				group["hooks"], _ = marshalSettings(hooks)
-				groups[i], _ = marshalSettings(group)
+				value, _ := marshalSettings(hooks)
+
+				var err error
+				if groups[i], err = setJSONKey(rawGroup, "hooks", value); err != nil {
+					return false, err
+				}
+
 				eventChanged = true
 			}
 		}
@@ -309,7 +317,8 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 }
 
 // encodeSettings writes doc as a settings file: sorted top-level keys,
-// two-space indent and a final newline. Values a-stack did not change stay
+// two-space indent and a final newline. Callers sort the event names in
+// "hooks" too, as they write that object from a map. Values a-stack did not change stay
 // raw, so they keep their key order and escapes, and a settings file in a
 // dotfiles repository gets no noisy diff.
 func encodeSettings(doc map[string]json.RawMessage) ([]byte, error) {
@@ -336,4 +345,41 @@ func marshalSettings(v any) (json.RawMessage, error) {
 	err := encoder.Encode(v)
 
 	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), err
+}
+
+// setJSONKey returns the JSON object raw with the value of key replaced by
+// value. Every other member keeps its place and its bytes.
+func setJSONKey(raw json.RawMessage, key string, value json.RawMessage) (json.RawMessage, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return nil, invalid("hook settings hold a malformed object")
+	}
+
+	out := []byte{'{'}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, err
+		}
+
+		name, _ := token.(string)
+
+		var member json.RawMessage
+		if err = decoder.Decode(&member); err != nil {
+			return nil, err
+		}
+
+		if name == key {
+			member = value
+		}
+
+		if len(out) > 1 {
+			out = append(out, ',')
+		}
+
+		quoted, _ := marshalSettings(name)
+		out = append(append(append(out, quoted...), ':'), member...)
+	}
+
+	return append(out, '}'), nil
 }

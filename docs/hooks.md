@@ -45,8 +45,9 @@ when it changes commands; JSON output carries it in `warnings`, including the
 updater handoff. Each Agent then runs `me hook enroll` or binds through Herdr.
 Hooks of a deleted worktree or credential get the identifier too, with no
 marker, and never stop the refresh of the other hooks in their file. When a
-linked settings file still holds hooks to upgrade, the refresh names it in a
-warning: run `hook install` again for each folder whose hooks it holds.
+linked settings file still holds hooks to upgrade, or the refresh cannot read
+it, the refresh names it in a warning: run `hook install` again for each
+folder whose hooks it holds.
 `hook enroll` refuses hooks without the identifier, or in an older form, because
 they stay silent; it asks for `hook install` or `a-stack update --refresh`.
 Refresh also saves a private pending-enrollment marker keyed by the Agent credential and hook worktree. This survives old updaters that discard the JSON warning. Explicit Agent commands such as `me session inspect`, `me mail check` and `me task show` print one short reminder per invocation on stderr until enrollment succeeds. They do not choose an Agent by the current folder or change stdout JSON. Enrollment clears the markers for that credential and worktree, including unused harnesses installed by default; it leaves other worktrees and credentials alone. Hook events never print this diagnostic.
@@ -87,7 +88,7 @@ By default the command writes the user settings of Claude Code and Codex. With `
 
 `--claude`, `--codex`, `--pi` or `--opencode` writes only those you name; `--pi` or `--opencode` alone leaves Claude Code and Codex out. With `--project` the files are in the current folder. For Claude Code that is `settings.local.json`, which is not meant to be committed, because the hooks name a private credential path. Codex has no such local file: `.codex/hooks.json` holds the same credential path, so add it to `.gitignore`, or install the Codex hooks without `--project`. Several Agents can have hooks in the same user settings and in the same folder, one set per folder and Agent: installing for a second Agent in a folder keeps the first Agent's hooks there. Installing again for the same Agent replaces only that Agent's hooks. For the shells that run hooks on Windows, and the harnesses that cannot have hooks there, see [On Windows](install.md#on-windows).
 
-The command keeps every other setting and hook in the file. It replaces only the a-stack hooks of the same folder and Agent, so you can run it again after a change. It rewrites the file with sorted top-level keys and two-space indents; the values it does not change keep their key order and escapes. Uninstall leaves a file without a-stack hooks as it is. When the file is a link, it writes the file the link points to. It refuses a file that is not a JSON object.
+The command keeps every other setting and hook in the file. It replaces only the a-stack hooks of the same folder and Agent, so you can run it again after a change. It rewrites the file with sorted top-level keys and event names and two-space indents; every other object keeps its key order, and the values it does not change keep their escapes. Uninstall leaves a file without a-stack hooks as it is. When the file is a link, it writes the file the link points to. It refuses a file that is not a JSON object.
 
 Codex runs a new or changed hook only after you trust it: run `/hooks` in Codex and trust the a-stack hooks. Project hooks in `.codex/` also need a trusted project.
 

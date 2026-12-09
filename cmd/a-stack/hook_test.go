@@ -1381,3 +1381,61 @@ func TestHookSettingsKeepForeignBytes(t *testing.T) {
 		t.Fatalf("uninstall did not remove only a-stack's hooks: %v %s", err, data)
 	}
 }
+
+// A hand-made group that holds an a-stack hook beside a foreign one keeps its
+// key order when refresh or share rewrites the hook and when uninstall drops
+// it, and so does the hook object itself.
+func TestHookSettingsKeepMixedGroupOrder(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	ours := `'/bin/a-stack' hook --worktree '/w' --harness claude`
+
+	mixed := `{"hooks":{"Stop":[{"z":1,"hooks":[{"type":"command","command":"foreign"},{"type":"command","command":"` + ours + `","timeout":5}],"a":2}]}}`
+	if err := os.WriteFile(file, []byte(mixed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	order := func(want ...string) {
+		t.Helper()
+
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		last := -1
+		for _, part := range want {
+			at := strings.Index(string(data), part)
+			if at <= last {
+				t.Fatalf("%q out of order in %s", part, data)
+			}
+
+			last = at
+		}
+	}
+
+	if _, err := rewriteHookCommands(file, func(command string) (string, error) {
+		if command == ours {
+			return strings.Replace(ours, " hook --worktree", " hook --no-mail-nudge --worktree", 1), nil
+		}
+
+		return "", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	order(`"z": 1`, `"command": "foreign"`, `"command": "'/bin/a-stack' hook --no-mail-nudge`, `"timeout": 5`, `"a": 2`)
+
+	if data, _ := os.ReadFile(file); !regexp.MustCompile(`"type": "command",\s*"command": "'/bin/a-stack'`).Match(data) {
+		t.Fatalf("rewrite reordered the a-stack hook: %s", data)
+	}
+
+	if changed, err := mergeHooks(file, "claude", "/w", hookIdentity{}, ""); err != nil || !changed {
+		t.Fatal("uninstall kept the a-stack hook", err)
+	}
+
+	order(`"z": 1`, `"command": "foreign"`, `"a": 2`)
+
+	if data, _ := os.ReadFile(file); strings.Contains(string(data), "a-stack") {
+		t.Fatalf("uninstall kept the a-stack hook: %s", data)
+	}
+}

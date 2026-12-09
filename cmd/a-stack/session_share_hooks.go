@@ -187,8 +187,8 @@ func migrateShareHooks(agents map[string]shareAgent, source, dest stack.Context)
 	}
 
 	// Hooks are grouped by the file a path resolves to, so two links to one
-	// file get one rewrite. Hard links and other spellings of one file stay
-	// apart: the atomic write gives each path its own file again.
+	// file get one rewrite. Hard links stay apart: the atomic write of one
+	// gives it a file of its own, so the other needs its own rewrite.
 	type settingsFile struct {
 		name     string
 		replaced map[string]string

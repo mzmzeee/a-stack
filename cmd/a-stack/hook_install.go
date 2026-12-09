@@ -531,7 +531,8 @@ func mergeHooks(file, harness, worktree string, match hookIdentity, command stri
 // withoutOurs drops the worktree's a-stack hooks that match (see isOurs) from
 // one matcher group. It returns nil when no hook is left in it.
 func withoutOurs(raw json.RawMessage, worktree string, match hookIdentity) (json.RawMessage, error) {
-	group := map[string]json.RawMessage{}
+	var group map[string]json.RawMessage
+
 	var list []json.RawMessage
 	if json.Unmarshal(raw, &group) != nil || json.Unmarshal(group["hooks"], &list) != nil {
 		return raw, nil // not ours to judge
@@ -557,7 +558,7 @@ func withoutOurs(raw json.RawMessage, worktree string, match hookIdentity) (json
 		return nil, nil
 	}
 
-	group["hooks"], _ = marshalSettings(kept)
+	value, _ := marshalSettings(kept)
 
-	return marshalSettings(group)
+	return setJSONKey(raw, "hooks", value)
 }
