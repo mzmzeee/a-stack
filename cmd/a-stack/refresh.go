@@ -66,7 +66,7 @@ func refreshFile(file, name string, content []byte) (bool, error) {
 		return false, nil
 	}
 
-	if linked, err := linkedPath(file); err != nil || linked {
+	if linked, err := hasSymlink(file); err != nil || linked {
 		return false, err
 	}
 
@@ -168,7 +168,7 @@ func refreshInstalledFiles(machine bool, stdout io.Writer) error {
 	for _, project := range []bool{false, true} {
 		flags := hookFlags{selected: []string{"claude", "codex"}}
 		if !project && shimsSupported {
-			flags.selected = harnesses
+			flags.selected = slices.Clone(harnesses)
 		}
 
 		configs, err := hookSettings(flags, project)
@@ -180,6 +180,11 @@ func refreshInstalledFiles(machine bool, stdout io.Writer) error {
 		for _, harness := range harnesses {
 			file, ok := configs[harness]
 			if !ok {
+				continue
+			}
+
+			if linkedHooksNeedRefresh(file, harness) {
+				warnings = append(warnings, "Hook settings file "+file+" is a link, so refresh leaves it alone, and its a-stack hooks stay silent. Run hook install again for each folder whose hooks it holds.")
 				continue
 			}
 

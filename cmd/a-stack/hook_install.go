@@ -503,12 +503,11 @@ func mergeHooks(file, harness, worktree string, match hookIdentity, command stri
 		doc["hooks"], _ = json.Marshal(hooks)
 	}
 
-	data, err := json.MarshalIndent(doc, "", "  ")
+	data, err := encodeSettings(doc)
 	if err != nil {
 		return false, fail(err.Error())
 	}
 
-	data = append(data, '\n')
 	if old != nil {
 		var a, b bytes.Buffer
 		if json.Compact(&a, old) == nil && json.Compact(&b, data) == nil && a.String() == b.String() {

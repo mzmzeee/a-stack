@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -282,6 +283,14 @@ func (h *hookInstall) runEnroll(ctx context.Context) error {
 	return err
 }
 
+// hookNeedsRefresh reports whether an installed hook command stays silent
+// until refresh or install rewrites it: it has no --harness tag, so the hook
+// drops every event, or it is a tagged command in an older form, such as a
+// Codex command on Windows without the call operator.
+func hookNeedsRefresh(command, harness, goos string) bool {
+	return !strings.HasSuffix(command, " --harness "+harness) || refreshedHookCommand(command, harness, goos) != ""
+}
+
 // requireInstalledHooks refuses to enroll unless hook status would show this
 // Agent's hooks for the worktree as installed, so enrollment cannot report
 // success while the hooks stay silent. Hooks of another Agent or of an older
@@ -311,15 +320,15 @@ func (h *hookInstall) requireInstalledHooks() error {
 			otherAgent = true
 		case !hook.forAgent(h.identity.agent, generation):
 			oldCredential = true
-		case !strings.HasSuffix(hook.command, " --harness "+harness):
-			untagged = true // a hook without its harness drops every event
+		case hookNeedsRefresh(hook.command, harness, runtime.GOOS):
+			untagged = true
 		default:
 			return nil
 		}
 	}
 
 	if untagged {
-		return invalid("the a-stack hooks for " + printable(h.identity.worktree) + " are from an older release; run a-stack update --refresh, or hook install there again")
+		return invalid("the a-stack hooks for " + printable(h.identity.worktree) + " are from an older release; run hook install there again, or a-stack update --refresh")
 	}
 
 	if oldCredential {

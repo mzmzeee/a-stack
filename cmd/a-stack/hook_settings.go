@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -186,8 +187,8 @@ func settingsReadError(file string, err error) error {
 	return &stack.Error{Code: "storage_unavailable", Message: "cannot read " + printable(file) + ": " + err.Error()}
 }
 
-// linkedPath reports whether file or a folder above it is a symlink.
-func linkedPath(file string) (bool, error) {
+// hasSymlink reports whether file or a folder above it is a symlink.
+func hasSymlink(file string) (bool, error) {
 	for dir := file; ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(dir)
 		if err != nil {
@@ -205,9 +206,11 @@ func linkedPath(file string) (bool, error) {
 }
 
 // rewriteHookCommands replaces each hook command in file with what rewrite
-// returns for it; "" keeps the command. It holds the lock of install and
-// uninstall, so it never drops the hooks they write at the same time. It
-// leaves a missing, linked or malformed file alone and keeps every other key.
+// returns for it; "" keeps the command. It walks the command hooks of every
+// event, not only the events install writes, because a share must repoint
+// them all. It holds the lock of install and uninstall, so it never drops the
+// hooks they write at the same time. It leaves a missing, linked or malformed
+// file alone and keeps every other key.
 func rewriteHookCommands(file string, rewrite func(command string) (string, error)) (bool, error) {
 	info, err := os.Lstat(file)
 	if os.IsNotExist(err) {
@@ -228,7 +231,7 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 	}
 	defer release()
 
-	if linked, err := linkedPath(file); err != nil || linked {
+	if linked, err := hasSymlink(file); err != nil || linked {
 		return false, err
 	}
 
@@ -292,10 +295,37 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 
 	doc["hooks"], _ = json.Marshal(events)
 
-	data, err = json.MarshalIndent(doc, "", "  ")
-	if err != nil {
+	if data, err = encodeSettings(doc); err != nil {
 		return false, err
 	}
 
-	return true, writeAtomic(file, append(data, '\n'), info.Mode().Perm())
+	return true, writeAtomic(file, data, info.Mode().Perm())
+}
+
+// encodeSettings writes doc as a settings file: sorted keys, two-space indent
+// and a final newline. It keeps &, < and > as they are, as the harnesses write
+// them, so a settings file in a dotfiles repository gets no noisy diff.
+func encodeSettings(doc any) ([]byte, error) {
+	data, err := json.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+
+	var value any
+
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber() // keeps every number as written
+
+	if err = decoder.Decode(&value); err != nil {
+		return nil, err
+	}
+
+	var out bytes.Buffer
+
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	err = encoder.Encode(value)
+
+	return out.Bytes(), err
 }

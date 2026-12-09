@@ -268,6 +268,14 @@ func TestRefreshMigratesProjectHooksAndPreservesLinks(t *testing.T) {
 		t.Fatal("linked config rewritten", err)
 	}
 
+	// Refresh leaves the linked file alone, so it names the file and the way
+	// out, as its untagged hooks stay silent.
+	out.Reset()
+
+	if err = refreshInstalledFiles(false, &out); err != nil || !strings.Contains(out.String(), "Hook settings file "+file+" is a link") || !strings.Contains(out.String(), "hook install") {
+		t.Fatalf("linked config warning missing: %v %q", err, out.String())
+	}
+
 	after, err := os.ReadFile(target)
 	if err != nil || !bytes.Equal(after, legacy) {
 		t.Fatal("linked target changed")

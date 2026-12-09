@@ -39,8 +39,9 @@ func pendingHookFile(credential, worktree, harness string) string {
 }
 
 // markHookPending records that the migrated hook of id waits for enrollment.
-// A hook whose worktree or credential is gone can never run, so it needs no
-// record, and refresh still migrates the other hooks of its file.
+// A hook whose worktree is gone, or whose credential is gone or unreadable,
+// can never run, so it needs no record, and refresh still migrates the other
+// hooks of its file.
 func markHookPending(id hookIdentity) error {
 	worktree, err := stack.ResolvePath(id.worktree)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && credentialGeneration(id.credential) == "" {

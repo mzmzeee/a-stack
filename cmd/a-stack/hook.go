@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +49,8 @@ func (f *hookFlags) register(fs *flag.FlagSet) {
 	for _, harness := range harnesses {
 		fs.BoolFunc(harness, usage[harness], func(value string) error {
 			on, err := strconv.ParseBool(value)
-			if on && !f.selects(harness) {
+			f.selected = slices.DeleteFunc(f.selected, func(h string) bool { return h == harness })
+			if on {
 				f.selected = append(f.selected, harness)
 			}
 

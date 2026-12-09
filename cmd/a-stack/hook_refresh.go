@@ -65,3 +65,20 @@ func refreshHookCommands(file, harness string) (bool, error) {
 		return updated, nil
 	})
 }
+
+// linkedHooksNeedRefresh reports whether file is a link, which refresh leaves
+// alone, and still holds a hook command of harness that refresh would rewrite.
+func linkedHooksNeedRefresh(file, harness string) bool {
+	if linked, err := hasSymlink(file); err != nil || !linked {
+		return false
+	}
+
+	commands, _ := installedHookCommands(file)
+	for _, command := range commands {
+		if refreshedHookCommand(command, harness, runtime.GOOS) != "" {
+			return true
+		}
+	}
+
+	return false
+}

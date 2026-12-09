@@ -1306,3 +1306,22 @@ func TestUninstallKeepsShimWhenListIsTooLarge(t *testing.T) {
 		t.Fatalf("the shim was removed while its list could still hold hooks: changed=%v, %v", changed, statErr)
 	}
 }
+
+// Settings files keep &, < and > as written, so a Windows Codex command with
+// the call operator reads the same in the file as in the harness.
+func TestHookSettingsKeepAmpersand(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "hooks.json")
+	if err := os.WriteFile(file, []byte(`{"note":"a < b & c"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	command := harnessHookCommand("'/bin/a-stack' hook --worktree '/w'", "codex", "windows")
+	if _, err := mergeHooks(file, "codex", "/w", hookIdentity{}, command); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(file)
+	if err != nil || !strings.Contains(string(data), `"command": "& '/bin/a-stack'`) || !strings.Contains(string(data), `"a < b & c"`) || strings.Contains(string(data), `\u00`) {
+		t.Fatalf("settings escaped: %v %s", err, data)
+	}
+}

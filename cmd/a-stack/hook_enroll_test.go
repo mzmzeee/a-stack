@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -566,5 +568,57 @@ func TestInstalledHookCommandsRejectsHugeFile(t *testing.T) {
 	_, err := installedHookCommands(file)
 	if e, ok := err.(*stack.Error); !ok || e.Code != "invalid_input" || !strings.Contains(e.Message, file) {
 		t.Fatalf("huge hook settings file: %v", err)
+	}
+}
+
+// Enroll refuses hooks that stay silent until a refresh: untagged ones, and a
+// tagged Codex command on Windows that lacks the PowerShell call operator.
+func TestHookNeedsRefresh(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	id := strings.Repeat("A", 43)
+	released := quotePath(exe) + " hook --credential-file " + quotePath(filepath.Join(t.TempDir(), "agent.json")) + " --workspace " + id + " --session " + id + " --agent " + id + " --worktree " + quotePath(t.TempDir())
+
+	for _, c := range []struct {
+		command, harness, goos string
+		want                   bool
+	}{
+		{harnessHookCommand(released, "claude", "linux"), "claude", "linux", false},
+		{harnessHookCommand(released, "codex", "windows"), "codex", "windows", false},
+		{released, "claude", "linux", true},
+		{released + " --harness codex", "codex", "windows", true},
+	} {
+		if got := hookNeedsRefresh(c.command, c.harness, c.goos); got != c.want {
+			t.Errorf("hookNeedsRefresh(%q, %s, %s) = %v, want %v", c.command, c.harness, c.goos, got, c.want)
+		}
+	}
+}
+
+// The last value of a harness flag wins, as it did for the old bool flags.
+func TestHookHarnessFlagsLastValueWins(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want []string
+	}{
+		{nil, nil},
+		{[]string{"--claude"}, []string{"claude"}},
+		{[]string{"--claude", "--claude=false"}, []string{}},
+		{[]string{"--codex", "--pi", "--codex=false", "--codex"}, []string{"pi", "codex"}},
+	} {
+		var f hookFlags
+
+		fs := flag.NewFlagSet("hook", flag.ContinueOnError)
+		f.register(fs)
+
+		if err := fs.Parse(c.args); err != nil {
+			t.Fatal(err)
+		}
+
+		if len(f.selected) != len(c.want) || len(c.want) > 0 && !slices.Equal(f.selected, c.want) {
+			t.Errorf("%v selected %v, want %v", c.args, f.selected, c.want)
+		}
 	}
 }
