@@ -16,6 +16,10 @@ import (
 // harnesses are the harnesses a-stack installs hooks for, in report order.
 var harnesses = []string{"claude", "codex", "pi", "opencode"}
 
+// harnessTitles names each harness for people; a test checks that every
+// harness has one.
+var harnessTitles = map[string]string{"claude": "Claude Code", "codex": "Codex", "pi": "Pi", "opencode": "OpenCode"}
+
 // harnessFlags returns flags that select harness alone.
 func harnessFlags(harness string) hookFlags {
 	return hookFlags{claude: harness == "claude", codex: harness == "codex", pi: harness == "pi", opencode: harness == "opencode"}

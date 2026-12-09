@@ -70,7 +70,8 @@ func TestHelpTopLevelAndAliases(t *testing.T) {
 	}
 }
 
-func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
+// helpCommands lists every command that has a row in the help table.
+func helpCommands() []string {
 	var commands []string
 
 	for _, g := range helpGroups {
@@ -81,7 +82,17 @@ func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
 		}
 	}
 
-	for _, c := range commands {
+	return commands
+}
+
+func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
+	for _, h := range harnesses {
+		if harnessTitles[h] == "" {
+			t.Fatalf("harness %s has no title", h)
+		}
+	}
+
+	for _, c := range helpCommands() {
 		words := strings.Fields(c)
 		text := helpOutput(t, append([]string{"help"}, words...)...)
 		if helpOutput(t, append(words, "--help")...) != text || helpOutput(t, append(words, "-h")...) != text {
@@ -90,8 +101,8 @@ func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
 
 		checkWidth(t, c, text)
 
-		if c == "hook enroll" && strings.Contains(text, "default: Claude Code and Codex") {
-			t.Fatalf("hook enroll help names the install default:\n%s", text)
+		if want, ok := harnessDefault[c]; ok && (strings.Contains(text, "default: Claude Code and Codex") || !strings.Contains(text, "--claude                 Claude Code (default: "+want+")")) {
+			t.Fatalf("%s help names the wrong harness default:\n%s", c, text)
 		}
 
 		// An Agent credential file names the Workspace and the Session.

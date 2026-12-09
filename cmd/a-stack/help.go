@@ -375,57 +375,42 @@ var hookFlagText = map[string]string{
 	"agent":           "Agent ID",
 }
 
+// commandFlagText is the text of a flag that means something else in one
+// command.
+var commandFlagText = map[[2]string]string{
+	{"mail wait", "all"}:               "Any new mail on your Tasks, except your own",
+	{"mail wait", "cursor-file"}:       "Your mail check cursor file; read without changing it",
+	{"session invite", "session"}:      "Session ID; choose explicitly when this folder has several open Sessions",
+	{"session invite", "workspace"}:    "Workspace ID; defaults to this folder or the credential context",
+	{"session invite", "operation-id"}: "Mutation ID (generated when omitted)",
+	{"task create", "after"}:           "Prerequisite Task ID; repeat for more",
+	{"workspace orders set", "body"}:   "The standing orders as text",
+	{"agent register", "name"}:         "Agent name",
+	{"session create", "name"}:         "Session name",
+	{"task handoff", "limit"}:          "How many of the latest Task mails to show: 1 to 500 (default 20)",
+}
+
+// harnessDefault is what the harness flags default to in the hook commands
+// that read hooks; install and uninstall keep the flag's own text.
+var harnessDefault = map[string]string{"hook enroll": "the one harness detected", "hook status": "all harnesses"}
+
 func flagText(fs *flag.FlagSet, command, name string) string {
 	text := fs.Lookup(name).Usage
 	if hook, ok := hookFlagText[name]; ok && isHookCommand(command) {
 		text = hook
 	}
 
-	if harness, ok := map[string]string{"claude": "Claude Code", "codex": "Codex", "pi": "Pi", "opencode": "OpenCode"}[name]; ok && command == "hook enroll" {
-		text = harness + " (default: the one harness detected)"
+	if title, ok := harnessTitles[name]; ok && harnessDefault[command] != "" {
+		text = title + " (default: " + harnessDefault[command] + ")"
 	}
 
-	if command == "mail wait" {
-		switch name {
-		case "all":
-			text = "Any new mail on your Tasks, except your own"
-		case "cursor-file":
-			text = "Your mail check cursor file; read without changing it"
-		}
-	}
-
-	if command == "session invite" {
-		switch name {
-		case "session":
-			text = "Session ID; choose explicitly when this folder has several open Sessions"
-		case "workspace":
-			text = "Workspace ID; defaults to this folder or the credential context"
-		case "operation-id":
-			text = "Mutation ID (generated when omitted)"
-		}
-	}
-
-	if command == "task create" && name == "after" {
-		text = "Prerequisite Task ID; repeat for more"
-	}
-
-	if name == "body" && command == "workspace orders set" {
-		text = "The standing orders as text"
+	if override, ok := commandFlagText[[2]string{command, name}]; ok {
+		text = override
 	} else if name == "body" && command != "mail send" && command != "mail reply" {
 		text = "Same as --" + textFlag(command, "")
 		if command == "task status" {
 			text += ", or --summary with --progress finished"
 		}
-	}
-
-	if name == "name" && command == "agent register" {
-		text = "Agent name"
-	} else if name == "name" && command == "session create" {
-		text = "Session name"
-	}
-
-	if name == "limit" && command == "task handoff" {
-		text = "How many of the latest Task mails to show: 1 to 500 (default 20)"
 	}
 
 	switch {
