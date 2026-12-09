@@ -41,6 +41,17 @@ func randomToken(n int) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
+// hookMigrationError says that the transfer is active and only the hook
+// migration needs a rerun. It keeps the cause, and its code when it has one.
+func hookMigrationError(err error) error {
+	const message = "transfer activated; rerun this command to finish hook migration: "
+	if e, ok := err.(*stack.Error); ok {
+		return &stack.Error{Code: e.Code, Message: message + e.Message, Retryable: e.Retryable}
+	}
+
+	return &stack.Error{Code: "storage_unavailable", Message: message + err.Error(), Retryable: true}
+}
+
 func localFolderSession(ctx context.Context, client *stack.Client, folder string) (stack.Session, error) {
 	workspaces, err := listPages[stack.Workspace](ctx, client, "/v1/workspace/list", stack.Context{})
 	if err != nil {
@@ -420,12 +431,7 @@ func sharingCommand(ctx context.Context, command string, args []string, state, c
 	}
 
 	if err = migrateShareHooks(journal.Agents, journal.Source, journal.Destination); err != nil {
-		const message = "transfer activated; rerun this command to finish hook migration: "
-		if e, ok := err.(*stack.Error); ok {
-			return &stack.Error{Code: e.Code, Message: message + e.Message, Retryable: e.Retryable}
-		}
-
-		return &stack.Error{Code: "storage_unavailable", Message: message + err.Error(), Retryable: true}
+		return hookMigrationError(err)
 	}
 
 	if command == "session share" {

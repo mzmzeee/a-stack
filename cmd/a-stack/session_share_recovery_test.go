@@ -125,3 +125,10 @@ func TestShareHookMigrationFailureAsksForARerun(t *testing.T) {
 		t.Fatal("no rerun guidance with its cause:", stderr.String())
 	}
 }
+
+func TestHookMigrationErrorKeepsTheCause(t *testing.T) {
+	e, ok := hookMigrationError(invalid("unsafe hook settings file")).(*stack.Error)
+	if !ok || e.Code != "invalid_input" || e.Retryable || e.Message != "transfer activated; rerun this command to finish hook migration: unsafe hook settings file" {
+		t.Fatalf("%#v", e)
+	}
+}

@@ -34,7 +34,8 @@ func restartService(unit string) error {
 		out, err = schtasks("/End", "/TN", unit)
 		if err == nil {
 			for deadline := time.Now().Add(updateWait); ; time.Sleep(200 * time.Millisecond) {
-				if running, _ := taskRunning(unit); !running {
+				// Until the deadline, a task whose state cannot be read still runs.
+				if running, err := taskRunning(unit); !running && err == nil {
 					break
 				}
 

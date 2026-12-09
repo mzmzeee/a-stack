@@ -245,6 +245,8 @@ func serviceCommand(command, state string, machine bool, stdout io.Writer, shari
 		return err
 	}
 
+	restart := restartCommand(unit)
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return invalid("cannot find home directory")
@@ -302,7 +304,7 @@ func serviceCommand(command, state string, machine bool, stdout io.Writer, shari
 			if wasRunning {
 				// Its old Host setting can survive removal of the proxy rule. A restart
 				// rechecks ownership and applies the desired configuration together.
-				hint := "Restart the running service to apply sharing: " + stack.ServiceCommand("restart")
+				hint := "Restart the running service to apply sharing: " + restart
 				data["restart_hint"] = hint
 				lines = append(lines, hint)
 				break
