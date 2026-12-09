@@ -437,6 +437,7 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 		return 0, failure("invalid_input", fmt.Sprintf("at most %d prerequisites and %d assignees per Task create", MaxCreateLinks, MaxCreateLinks))
 	}
 
+	timestamp := now()
 	for i, prerequisite := range r.PrerequisiteIDs {
 		if slices.Contains(r.PrerequisiteIDs[:i], prerequisite) {
 			return 0, failure("invalid_input", "prerequisite "+prerequisite+" is given twice")
@@ -450,7 +451,7 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 			return 0, err
 		}
 
-		if err := writeEdge(ctx, tx, p, r.SessionID, "add", opaqueID(), prerequisite, id, session.GraphRevision+1); err != nil {
+		if err := writeEdge(ctx, tx, p, r.SessionID, "add", opaqueID(), prerequisite, id, session.GraphRevision+1, timestamp); err != nil {
 			return 0, err
 		}
 	}
@@ -465,7 +466,7 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 			return 0, err
 		}
 
-		if err := addAssignee(ctx, tx, p, r.SessionID, id, agent); err != nil {
+		if err := addAssignee(ctx, tx, p, r.SessionID, id, agent, timestamp); err != nil {
 			return 0, err
 		}
 
@@ -484,7 +485,7 @@ func linkNewTask(ctx context.Context, tx *sql.Tx, p Principal, session Session, 
 	return revision, nil
 }
 
-func addAssignee(ctx context.Context, tx *sql.Tx, p Principal, session, task, agent string) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO task_assignees VALUES(?,?,?,?,?)", task, agent, p.SubjectID, now(), session)
+func addAssignee(ctx context.Context, tx *sql.Tx, p Principal, session, task, agent, timestamp string) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO task_assignees(task_id,agent_id,added_by,added_at,session_id) VALUES(?,?,?,?,?)", task, agent, p.SubjectID, timestamp, session)
 	return err
 }

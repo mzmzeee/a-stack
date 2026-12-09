@@ -90,7 +90,7 @@ func (s *Store) ChangeDependency(ctx context.Context, token, action string, r De
 			return Receipt{}, failure("not_found", "dependency not found")
 		}
 
-		if err = writeEdge(ctx, tx, p, r.SessionID, action, id, r.PrerequisiteID, r.DependentID, session.GraphRevision+1); err != nil {
+		if err = writeEdge(ctx, tx, p, r.SessionID, action, id, r.PrerequisiteID, r.DependentID, session.GraphRevision+1, now()); err != nil {
 			return Receipt{}, err
 		}
 
@@ -103,15 +103,16 @@ func (s *Store) ChangeDependency(ctx context.Context, token, action string, r De
 }
 
 // writeEdge adds or removes one dependency edge and records the change in
-// graph_history at the given graph revision.
-func writeEdge(ctx context.Context, tx *sql.Tx, p Principal, session, action, id, prerequisite, dependent string, revision int64) error {
-	timestamp := now()
-
+// graph_history at the given graph revision and time.
+func writeEdge(ctx context.Context, tx *sql.Tx, p Principal, session, action, id, prerequisite, dependent string, revision int64, timestamp string) error {
 	var err error
-	if action == "add" {
-		_, err = tx.ExecContext(ctx, "INSERT INTO dependencies VALUES(?,?,?,?,?,?)", id, session, prerequisite, dependent, p.SubjectID, timestamp)
-	} else {
+	switch action {
+	case "add":
+		_, err = tx.ExecContext(ctx, "INSERT INTO dependencies(id,session_id,prerequisite_id,dependent_id,created_by,created_at) VALUES(?,?,?,?,?,?)", id, session, prerequisite, dependent, p.SubjectID, timestamp)
+	case "remove":
 		_, err = tx.ExecContext(ctx, "DELETE FROM dependencies WHERE id=?", id)
+	default:
+		return failure("invalid_input", "unknown dependency action")
 	}
 
 	if err != nil {

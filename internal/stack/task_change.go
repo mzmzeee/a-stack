@@ -51,8 +51,10 @@ func (s *Store) ChangeTask(ctx context.Context, token, action string, r TaskChan
 		case a.who == whoAssignee:
 			err = RequireTaskAssignee(ctx, tx, p, task)
 		case a.who == whoOrchestratorOrOperator && p.Kind == OperatorCapability:
-		default:
+		case a.who == whoOrchestrator || a.who == whoOrchestratorOrOperator:
 			err = RequireOrchestrator(p, session)
+		default:
+			err = failure("forbidden", "Task action names no caller")
 		}
 
 		if err != nil {
@@ -74,7 +76,7 @@ func (s *Store) ChangeTask(ctx context.Context, token, action string, r TaskChan
 			return Receipt{}, err
 		}
 
-		e := &taskEdit{ctx: ctx, tx: tx, p: p, r: r, action: action, task: task}
+		e := &taskEdit{ctx: ctx, tx: tx, p: p, r: r, task: task}
 		if err = a.run(e); err != nil {
 			return Receipt{}, err
 		}
@@ -118,27 +120,30 @@ type taskEdit struct {
 	tx     *sql.Tx
 	p      Principal
 	r      TaskChangeRequest
-	action string
 	task   Task
 	change TaskChange
 }
 
-// Who may run a Task action; the default is the Orchestrator.
+// taskCaller is who may run a Task action. The zero value names no caller,
+// so a table row without one refuses every caller.
+type taskCaller int
+
 const (
-	whoOrchestrator           = ""
-	whoAssignee               = "assignee"
-	whoOrchestratorOrOperator = "orchestrator-or-operator"
+	whoOrchestrator taskCaller = iota + 1
+	whoAssignee
+	whoOrchestratorOrOperator
 )
 
 // taskActions lists each Task change action: the request fields it takes, who
 // may run it and its function.
 var taskActions = map[string]struct {
-	fields, who string
-	run         func(*taskEdit) error
+	fields string
+	who    taskCaller
+	run    func(*taskEdit) error
 }{
 	"edit":              {"title description ticket_ref", whoOrchestrator, (*taskEdit).edit},
-	"assign":            {"agent_id", whoOrchestrator, (*taskEdit).assignment},
-	"unassign":          {"agent_id", whoOrchestrator, (*taskEdit).assignment},
+	"assign":            {"agent_id", whoOrchestrator, (*taskEdit).assign},
+	"unassign":          {"agent_id", whoOrchestrator, (*taskEdit).unassign},
 	"status":            {"progress reason summary", whoAssignee, (*taskEdit).status},
 	"reopen":            {"reason", whoAssignee, (*taskEdit).reopen},
 	"archive":           {"", whoOrchestratorOrOperator, (*taskEdit).archive},
@@ -226,38 +231,63 @@ func (e *taskEdit) edit() error {
 	return nil
 }
 
-func (e *taskEdit) assignment() error {
-	ctx, tx, r := e.ctx, e.tx, e.r
-	if _, err := agentInSession(ctx, tx, r.AgentID, r.SessionID); err != nil {
-		return err
+// assigned checks the Agent of an assign or unassign and reports whether it
+// is a current assignee of the Task.
+func (e *taskEdit) assigned() (bool, error) {
+	if _, err := agentInSession(e.ctx, e.tx, e.r.AgentID, e.r.SessionID); err != nil {
+		return false, err
 	}
 
 	var exists int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_assignees WHERE task_id=? AND agent_id=?", e.task.ID, r.AgentID).Scan(&exists); err != nil {
-		return err
-	}
+	err := e.tx.QueryRowContext(e.ctx, "SELECT count(*) FROM task_assignees WHERE task_id=? AND agent_id=?", e.task.ID, e.r.AgentID).Scan(&exists)
 
-	if (e.action == "assign" && exists != 0) || (e.action == "unassign" && exists == 0) {
-		return failure("conflict", "Task assignment already has the requested state")
-	}
+	return exists != 0, err
+}
 
-	var err error
-	if e.action == "assign" {
-		err = addAssignee(ctx, tx, e.p, r.SessionID, e.task.ID, r.AgentID)
-	} else {
-		_, err = tx.ExecContext(ctx, "DELETE FROM task_assignees WHERE task_id=? AND agent_id=?", e.task.ID, r.AgentID)
-		if err == nil {
-			err = suppressTaskMentions(ctx, tx, e.task.ID, r.AgentID)
-		}
-	}
-
+func (e *taskEdit) assign() error {
+	assigned, err := e.assigned()
 	if err != nil {
 		return err
 	}
 
-	e.change.AgentID = r.AgentID
+	if assigned {
+		return failure("conflict", "Task assignment already has the requested state")
+	}
+
+	if err = addAssignee(e.ctx, e.tx, e.p, e.r.SessionID, e.task.ID, e.r.AgentID, now()); err != nil {
+		return err
+	}
+
+	return e.assignmentChanged()
+}
+
+func (e *taskEdit) unassign() error {
+	assigned, err := e.assigned()
+	if err != nil {
+		return err
+	}
+
+	if !assigned {
+		return failure("conflict", "Task assignment already has the requested state")
+	}
+
+	if _, err = e.tx.ExecContext(e.ctx, "DELETE FROM task_assignees WHERE task_id=? AND agent_id=?", e.task.ID, e.r.AgentID); err != nil {
+		return err
+	}
+
+	if err = suppressTaskMentions(e.ctx, e.tx, e.task.ID, e.r.AgentID); err != nil {
+		return err
+	}
+
+	return e.assignmentChanged()
+}
+
+// assignmentChanged records the Agent and, when the Task holds claims, moves
+// the Workspace claim revision on: the claim warnings name the assignees.
+func (e *taskEdit) assignmentChanged() error {
+	e.change.AgentID = e.r.AgentID
 	if len(e.task.Claims) > 0 {
-		return bumpWorkspaceClaims(ctx, tx, r.WorkspaceID)
+		return bumpWorkspaceClaims(e.ctx, e.tx, e.r.WorkspaceID)
 	}
 
 	return nil
