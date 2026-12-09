@@ -137,3 +137,18 @@ func mustJSON(t *testing.T, value any) []byte {
 
 	return encoded
 }
+
+// TestNoticeWarningLogsItsStorageCause: when the notice warning cannot be
+// read, the storage log names the function and the SQLite cause.
+func TestNoticeWarningLogsItsStorageCause(t *testing.T) {
+	f := tasksFixture(t)
+	buf, _ := captureStorageLog(t)
+	execTest(t, f.service.Store, "DROP TABLE notice_targets")
+
+	_, err := f.service.Store.CheckMail(ctx, f.b.Token, MailCheckRequest{Context: f.ref(0), Peek: true})
+	requireCode(t, err, "storage_unavailable")
+
+	if log := buf.String(); !strings.Contains(log, "noticeWarningTx") || !strings.Contains(log, "SQLite error") {
+		t.Fatalf("storage log %q lacks noticeWarningTx with its SQLite error", log)
+	}
+}
