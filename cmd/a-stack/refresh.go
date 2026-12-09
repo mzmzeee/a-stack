@@ -184,7 +184,7 @@ func refreshInstalledFiles(machine bool, stdout io.Writer) error {
 			}
 
 			if linkedHooksNeedRefresh(file, harness) {
-				warnings = append(warnings, "Hook settings file "+file+" is a link, so refresh leaves it alone, and its a-stack hooks stay silent. Run hook install again for each folder whose hooks it holds.")
+				warnings = append(warnings, "Hook settings file "+printable(file)+" is a link, so refresh leaves it alone, and its a-stack hooks stay silent. Run hook install again for each folder whose hooks it holds.")
 				continue
 			}
 

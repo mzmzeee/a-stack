@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -228,7 +229,7 @@ func hookStatus(ctx context.Context, id hookIdentity, flags hookFlags, machine b
 				found[worktree] = row
 			}
 
-			row.Tagged = row.Tagged || strings.HasSuffix(hook.command, " --harness "+harness)
+			row.Tagged = row.Tagged || !hookNeedsRefresh(hook.command, harness, runtime.GOOS)
 			check := id
 			check.harness = harness
 			check.worktree = worktree

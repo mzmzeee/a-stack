@@ -1,0 +1,13 @@
+# Refresh leaves a linked settings file alone, so it names the file when the
+# file still holds hooks to upgrade, and says how to fix them.
+[!symlink] skip 'symlinks unavailable'
+as OPERATOR hook install --claude --credential-file $WORKER
+untag-hooks $CLAUDE_CONFIG_DIR/settings.json
+mkdir $WORK/dotfiles
+mv $CLAUDE_CONFIG_DIR/settings.json $WORK/dotfiles/settings.json
+symlink $CLAUDE_CONFIG_DIR/settings.json -> $WORK/dotfiles/settings.json
+
+exec $BIN update --refresh
+stdout 'Hook settings file .*settings.json is a link'
+stdout 'hook install'
+! grep 'harness claude' $WORK/dotfiles/settings.json

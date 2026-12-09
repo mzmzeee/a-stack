@@ -272,13 +272,25 @@ func TestRefreshMigratesProjectHooksAndPreservesLinks(t *testing.T) {
 	// out, as its untagged hooks stay silent.
 	out.Reset()
 
-	if err = refreshInstalledFiles(false, &out); err != nil || !strings.Contains(out.String(), "Hook settings file "+file+" is a link") || !strings.Contains(out.String(), "hook install") {
+	warning := "Hook settings file " + printable(file) + " is a link"
+	if err = refreshInstalledFiles(false, &out); err != nil || !strings.Contains(out.String(), warning) || !strings.Contains(out.String(), "hook install") {
 		t.Fatalf("linked config warning missing: %v %q", err, out.String())
 	}
 
 	after, err := os.ReadFile(target)
 	if err != nil || !bytes.Equal(after, legacy) {
 		t.Fatal("linked target changed")
+	}
+
+	// A linked file refresh cannot read may hold such hooks too.
+	if err = os.WriteFile(target, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out.Reset()
+
+	if err = refreshInstalledFiles(false, &out); err != nil || !strings.Contains(out.String(), warning) {
+		t.Fatalf("unreadable linked config warning missing: %v %q", err, out.String())
 	}
 }
 
