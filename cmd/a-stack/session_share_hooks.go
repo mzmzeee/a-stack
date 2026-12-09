@@ -186,16 +186,15 @@ func migrateShareHooks(agents map[string]shareAgent, source, dest stack.Context)
 		return err
 	}
 
-	// Two paths can lead to one settings file, such as two links or two
-	// spellings of a folder, so the hooks are grouped by the file itself:
-	// one rewrite repoints them all, and a second would find nothing left.
+	// Hooks are grouped by the file a path resolves to, so two links to one
+	// file get one rewrite. Hard links and other spellings of one file stay
+	// apart: the atomic write gives each path its own file again.
 	type settingsFile struct {
-		name, target string
-		info         os.FileInfo
-		replaced     map[string]string
+		name     string
+		replaced map[string]string
 	}
 
-	var files []*settingsFile
+	files := map[string]*settingsFile{}
 	for _, hook := range hooks {
 		agent, ok := agents[hook.Identity.agent]
 		if !ok || hook.Identity.credential != agent.Old || !strings.Contains(hook.Command, " --session "+source.SessionID) {
@@ -208,35 +207,30 @@ func migrateShareHooks(agents map[string]shareAgent, source, dest stack.Context)
 			target = resolved
 		}
 
-		info, statErr := os.Stat(target)
-
-		var file *settingsFile
-		for _, f := range files {
-			if f.target == target || statErr == nil && f.info != nil && os.SameFile(f.info, info) {
-				file = f
-				break
-			}
-		}
-
-		if file == nil {
-			file = &settingsFile{name: hook.File, target: target, info: info, replaced: map[string]string{}}
-			files = append(files, file)
+		if files[target] == nil {
+			files[target] = &settingsFile{name: hook.File, replaced: map[string]string{}}
 		}
 
 		command := strings.Replace(hook.Command, "--credential-file "+quotePath(agent.Old), "--credential-file "+quotePath(agent.New), 1)
-		file.replaced[hook.Command] = strings.Replace(command, "--workspace "+source.WorkspaceID, "--workspace "+dest.WorkspaceID, 1)
+		files[target].replaced[hook.Command] = strings.Replace(command, "--workspace "+source.WorkspaceID, "--workspace "+dest.WorkspaceID, 1)
 	}
 
-	for _, file := range files {
-		changed, err := rewriteHookCommands(file.target, func(command string) (string, error) { return file.replaced[command], nil })
+	for target, file := range files {
+		if _, err := rewriteHookCommands(target, func(command string) (string, error) { return file.replaced[command], nil }); err != nil {
+			return err
+		}
+
+		// Read the file again: a hook that still names the old credential was
+		// left alone, so the share must not finish; a rerun reads it again.
+		commands, err := installedHookCommands(target)
 		if err != nil {
 			return err
 		}
 
-		// The file held hooks to repoint, so no change means it was left alone
-		// or changed since; a rerun reads it again.
-		if !changed {
-			return invalid("cannot repoint the a-stack hooks in " + printable(file.name) + "; check the file, or run hook install there again")
+		for _, command := range commands {
+			if _, stale := file.replaced[command]; stale {
+				return invalid("cannot repoint the a-stack hooks in " + printable(file.name) + "; check the file, or run hook install there again")
+			}
 		}
 	}
 

@@ -260,40 +260,47 @@ func TestShareFailsWhenHooksStayUnrepointed(t *testing.T) {
 	}
 }
 
-// Two paths that lead to one settings file are one file to the share: the
-// first rewrite repoints every hook in it, and the share finishes.
+// Two paths that lead to one settings file both end with the new credential:
+// a symlink is one file to the share, and a hard link gets its own rewrite,
+// because the atomic write of the first path gives it a file of its own.
 func TestShareRepointsOneFileReachedTwice(t *testing.T) {
-	f := newTeam(t)
-	home := hookHome(t)
-	t.Chdir(f.project)
+	for name, link := range map[string]func(old, new string) error{"symlink": os.Symlink, "hardlink": os.Link} {
+		t.Run(name, func(t *testing.T) {
+			f := newTeam(t)
+			home := hookHome(t)
+			t.Chdir(f.project)
 
-	if _, errout, code := f.run("", "hook", "install", "--claude", "--credential-file", f.workerFile); code != 0 {
-		t.Fatalf("install: %s", errout)
-	}
+			if _, errout, code := f.run("", "hook", "install", "--claude", "--credential-file", f.workerFile); code != 0 {
+				t.Fatalf("install: %s", errout)
+			}
 
-	// Enrollment names the worktree, so the share reads its project settings too.
-	if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 0 {
-		t.Fatalf("enroll: %s", errout)
-	}
+			// Enrollment names the worktree, so the share reads its project settings too.
+			if _, errout, code := f.run(f.workerFile, "hook", "enroll", "--claude", "--native-session", "native"); code != 0 {
+				t.Fatalf("enroll: %s", errout)
+			}
 
-	settings := filepath.Join(home, ".claude", "settings.json")
+			settings := filepath.Join(home, ".claude", "settings.json")
 
-	project := filepath.Join(f.project, ".claude", "settings.local.json")
-	if os.MkdirAll(filepath.Dir(project), 0o700) != nil {
-		t.Fatal("project fixture")
-	}
+			project := filepath.Join(f.project, ".claude", "settings.local.json")
+			if os.MkdirAll(filepath.Dir(project), 0o700) != nil {
+				t.Fatal("project fixture")
+			}
 
-	if err := os.Symlink(settings, project); err != nil {
-		t.Skip("symlink unavailable")
-	}
+			if err := link(settings, project); err != nil {
+				t.Skip(name + " unavailable")
+			}
 
-	moved := f.workerFile + ".transfer.json"
-	agents := map[string]shareAgent{f.worker: {Old: f.workerFile, New: moved}}
-	if err := migrateShareHooks(agents, stack.Context{WorkspaceID: f.workspace, SessionID: f.session}, stack.Context{WorkspaceID: strings.Repeat("D", 43), SessionID: f.session}); err != nil {
-		t.Fatal(err)
-	}
+			moved := f.workerFile + ".transfer.json"
+			agents := map[string]shareAgent{f.worker: {Old: f.workerFile, New: moved}}
+			if err := migrateShareHooks(agents, stack.Context{WorkspaceID: f.workspace, SessionID: f.session}, stack.Context{WorkspaceID: strings.Repeat("D", 43), SessionID: f.session}); err != nil {
+				t.Fatal(err)
+			}
 
-	if stop := commands(readSettings(t, settings), "Stop"); len(stop) != 1 || !strings.Contains(stop[0], quotePath(moved)) {
-		t.Fatalf("hooks not repointed: %q", stop)
+			for _, file := range []string{settings, project} {
+				if stop := commands(readSettings(t, file), "Stop"); len(stop) != 1 || !strings.Contains(stop[0], quotePath(moved)) {
+					t.Fatalf("hooks in %s not repointed: %q", file, stop)
+				}
+			}
+		})
 	}
 }
