@@ -88,7 +88,7 @@ func (s *Store) backupBeforeMigration(ctx context.Context, version int) (string,
 
 	cannot := failure("storage_unavailable", fmt.Sprintf("cannot write %s.pre-v%d, the backup before the schema migration; check free space and permissions in the state directory", filepath.Base(s.path), version))
 	if name == "" && lookErr == nil {
-		return "", failure("storage_unavailable", fmt.Sprintf("%s.pre-v%d and 99 numbered copies exist already; move old copies out of the state directory and start a-stack again", filepath.Base(s.path), version))
+		return "", failure("storage_unavailable", fmt.Sprintf("cannot write %s.pre-v%d, the backup before the schema migration: it and 99 numbered copies exist already; move old copies out of the state directory and start a-stack again", filepath.Base(s.path), version))
 	}
 
 	if name == "" {

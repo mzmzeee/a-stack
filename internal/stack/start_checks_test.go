@@ -209,7 +209,7 @@ func TestBackupBeforeMigration(t *testing.T) {
 	_, err = Start(ctx, dir, "")
 	requireCode(t, err, "storage_unavailable")
 
-	if !strings.Contains(err.Error(), "state.db.pre-v5, the backup before the schema migration") {
+	if !strings.Contains(err.Error(), "state.db.pre-v5, the backup before the schema migration: it and 99 numbered copies exist") {
 		t.Fatal(err)
 	}
 
