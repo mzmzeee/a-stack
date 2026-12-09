@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -619,6 +620,35 @@ func TestHookHarnessFlagsLastValueWins(t *testing.T) {
 
 		if len(f.selected) != len(c.want) || len(c.want) > 0 && !slices.Equal(f.selected, c.want) {
 			t.Errorf("%v selected %v, want %v", c.args, f.selected, c.want)
+		}
+	}
+}
+
+// A command that hook install writes today never needs a refresh, for any
+// harness on any system, whatever install flags built it. Otherwise enroll
+// would refuse fresh hooks.
+func TestFreshHookInstallNeverNeedsRefresh(t *testing.T) {
+	f := newTeam(t)
+
+	for _, h := range []hookInstall{
+		{identity: hookIdentity{credential: f.workerFile, agent: f.worker, worktree: f.project}},
+		{identity: hookIdentity{credential: f.workerFile, agent: f.worker, worktree: f.project, state: f.state, runtimeID: "it's a runtime"}, flags: hookFlags{noStopGuard: true, noMailNudge: true}},
+	} {
+		command, err := h.command(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !legacyHookCommand(command) {
+			t.Fatalf("install command outside the released grammar: %s", command)
+		}
+
+		for _, harness := range harnesses {
+			for _, goos := range []string{"linux", "darwin", "windows"} {
+				if hookNeedsRefresh(harnessHookCommand(command, harness, goos), harness, goos) {
+					t.Errorf("fresh %s hook on %s needs refresh: %s", harness, goos, command)
+				}
+			}
 		}
 	}
 }

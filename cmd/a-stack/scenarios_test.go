@@ -393,11 +393,13 @@ func TestRegressionScenarios(t *testing.T) {
 					ts.Fatalf("unknown harness %q", harness)
 				}
 
+				// Tag the command as hook install does, so it gets the same form,
+				// such as the call operator of Codex on Windows.
 				worktree := ts.Getenv("PROJECT")
-				command := quotePath(ts.Getenv("BIN")) + " hook --state-dir " + quotePath(ts.Getenv("STATE")) +
-					" --credential-file " + quotePath(ts.Getenv("WORKER")) + " --workspace " + ts.Getenv("WS") +
-					" --session " + ts.Getenv("SESSION") + " --agent " + ts.Getenv("WORKER_ID") +
-					" --worktree " + quotePath(worktree) + " --harness " + harness
+				command := harnessHookCommand(quotePath(ts.Getenv("BIN"))+" hook --state-dir "+quotePath(ts.Getenv("STATE"))+
+					" --credential-file "+quotePath(ts.Getenv("WORKER"))+" --workspace "+ts.Getenv("WS")+
+					" --session "+ts.Getenv("SESSION")+" --agent "+ts.Getenv("WORKER_ID")+
+					" --worktree "+quotePath(worktree), harness, runtime.GOOS)
 
 				if _, err := mergeHooks(file, harness, worktree, hookIdentity{agent: ts.Getenv("WORKER_ID")}, command); err != nil {
 					ts.Fatalf("install-hooks: %v", err)
