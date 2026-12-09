@@ -388,7 +388,7 @@ var commandFlagText = map[[2]string]string{
 	{"agent register", "name"}:         "Agent name",
 	{"session create", "name"}:         "Session name",
 	{"task handoff", "limit"}:          "How many of the latest Task mails to show: 1 to 500 (default 20)",
-	{"hook status", "native-session"}:  "Check this native harness session ID",
+	{"hook status", "native-session"}:  "Check this native harness session ID; needs a harness flag",
 	{"hook status", "native-agent"}:    "Claude Code subagent ID to check with its parent",
 }
 
@@ -397,7 +397,8 @@ var commandFlagText = map[[2]string]string{
 var harnessDefault = map[string]string{"hook enroll": "the one harness detected", "hook status": "all harnesses"}
 
 // flagText applies, in order: the hook text, the harness default, the
-// command table, then the --body fallback. A later step wins.
+// command table, then the --body fallback, then the required suffix. A
+// later step wins.
 func flagText(fs *flag.FlagSet, command, name string) string {
 	text := fs.Lookup(name).Usage
 	if hook, ok := hookFlagText[name]; ok && isHookCommand(command) {

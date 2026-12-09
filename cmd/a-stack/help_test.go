@@ -102,6 +102,10 @@ func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
 
 		checkWidth(t, c, text)
 
+		if c == "hook status" && (!strings.Contains(text, "Check this native harness session ID") || strings.Contains(text, "Enroll")) {
+			t.Fatalf("hook status help says it enrolls:\n%s", text)
+		}
+
 		if want, ok := harnessDefault[c]; ok {
 			for _, h := range harnesses {
 				if !regexp.MustCompile(`--` + h + ` +` + regexp.QuoteMeta(harnessTitles[h]+" (default: "+want+")")).MatchString(text) {
