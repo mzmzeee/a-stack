@@ -319,12 +319,17 @@ func schtasksCommand(command, name, state string, data map[string]any) ([]string
 func schtasksInstall(name, state, log string, data map[string]any) ([]string, error) {
 	// An installed task that does not run now owns no state directory.
 	old, installed := queryTask(name)
+
 	running, err := taskRunning(name)
+	var notes []string
 	if err != nil {
-		// Without the task state, a service that answers beside an installed
+		// Without the task state, a service that answers beside an enabled
 		// task counts as the task's, so the owner check cannot lock it out.
+		// service stop disables the task, so a disabled task runs nothing.
+		_, _, enabled := taskCommand(old)
 		_, _, healthErr := health(state)
-		running = installed && healthErr == nil
+		running = installed && enabled && healthErr == nil
+		notes = []string{"Cannot read the task state with PowerShell; if a-stack serve runs in a terminal, stop it with Ctrl-C."}
 	}
 
 	return installService(managedService{
@@ -332,6 +337,7 @@ func schtasksInstall(name, state, log string, data map[string]any) ([]string, er
 		logs:    "schtasks /Query /TN " + name + " /V /FO LIST and " + log,
 		again:   "It starts when you log in, and again within a minute after it stops.",
 		restart: restartCommand(name),
+		notes:   notes,
 		render: func(exe string) (string, error) {
 			account, err := taskUser()
 			if err != nil {

@@ -301,10 +301,22 @@ func TestSchtasksInstallRefusesAForegroundServe(t *testing.T) {
 	}
 
 	// When PowerShell cannot read the task state, a service that answers
-	// beside the installed task is the task's: install must not lock it out.
-	f.blocked, f.calls = true, nil
-	if out, _ := runService(t, 0, "install", "--state-dir", state); !strings.Contains(out, "Kept the Task Scheduler task") || !slices.Equal(f.calls, []string{"/Query /TN a-stack-S-1-5-21-1234 /XML"}) {
-		t.Fatalf("blocked PowerShell: %v %s", f.calls, out)
+	// beside an enabled task is the task's: install must not lock it out.
+	f.blocked, f.running, f.calls = true, true, nil
+	if out, _ := runService(t, 0, "install", "--state-dir", state); !strings.Contains(out, "Kept the Task Scheduler task") || !strings.Contains(out, "Cannot read the task state with PowerShell") || !slices.Equal(f.calls, []string{"/Query /TN a-stack-S-1-5-21-1234 /XML"}) {
+		t.Fatalf("blocked PowerShell, running task: %v %s", f.calls, out)
+	}
+
+	// service stop disables the task, so a serve that answers beside it runs
+	// in a terminal. Install must refuse, and must not enable the task again.
+	disabled := strings.Replace(task, "<Enabled>true</Enabled>\n    <Hidden>", "<Enabled>false</Enabled>\n    <Hidden>", 1)
+	if _, _, enabled := taskCommand(disabled); enabled {
+		t.Fatal("the task is still enabled")
+	}
+
+	f.task, f.running, f.calls = disabled, false, nil
+	if _, errout = runService(t, 1, "install", "--state-dir", state); !strings.Contains(errout, "outside Task Scheduler; press Ctrl-C") || f.task != disabled || !slices.Equal(f.calls, []string{"/Query /TN a-stack-S-1-5-21-1234 /XML"}) {
+		t.Fatalf("blocked PowerShell, disabled task: %v %s", f.calls, errout)
 	}
 }
 
