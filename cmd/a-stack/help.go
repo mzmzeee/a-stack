@@ -376,7 +376,7 @@ var hookFlagText = map[string]string{
 }
 
 // commandFlagText is the text of a flag that means something else in one
-// command.
+// command. The key is {command, flag}.
 var commandFlagText = map[[2]string]string{
 	{"mail wait", "all"}:               "Any new mail on your Tasks, except your own",
 	{"mail wait", "cursor-file"}:       "Your mail check cursor file; read without changing it",
@@ -388,12 +388,16 @@ var commandFlagText = map[[2]string]string{
 	{"agent register", "name"}:         "Agent name",
 	{"session create", "name"}:         "Session name",
 	{"task handoff", "limit"}:          "How many of the latest Task mails to show: 1 to 500 (default 20)",
+	{"hook status", "native-session"}:  "Check this native harness session ID",
+	{"hook status", "native-agent"}:    "Claude Code subagent ID to check with its parent",
 }
 
 // harnessDefault is what the harness flags default to in the hook commands
 // that read hooks; install and uninstall keep the flag's own text.
 var harnessDefault = map[string]string{"hook enroll": "the one harness detected", "hook status": "all harnesses"}
 
+// flagText applies, in order: the hook text, the harness default, the
+// command table, then the --body fallback. A later step wins.
 func flagText(fs *flag.FlagSet, command, name string) string {
 	text := fs.Lookup(name).Usage
 	if hook, ok := hookFlagText[name]; ok && isHookCommand(command) {

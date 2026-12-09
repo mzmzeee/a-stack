@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -101,8 +102,12 @@ func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
 
 		checkWidth(t, c, text)
 
-		if want, ok := harnessDefault[c]; ok && (strings.Contains(text, "default: Claude Code and Codex") || !strings.Contains(text, "--claude                 Claude Code (default: "+want+")")) {
-			t.Fatalf("%s help names the wrong harness default:\n%s", c, text)
+		if want, ok := harnessDefault[c]; ok {
+			for _, h := range harnesses {
+				if !regexp.MustCompile(`--` + h + ` +` + regexp.QuoteMeta(harnessTitles[h]+" (default: "+want+")")).MatchString(text) {
+					t.Fatalf("%s help names the wrong --%s default:\n%s", c, h, text)
+				}
+			}
 		}
 
 		// An Agent credential file names the Workspace and the Session.

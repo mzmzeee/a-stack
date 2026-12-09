@@ -57,7 +57,7 @@ Limits:
 - Herdr cannot check who is in a pane at the moment of input. A pane that closes, rebinds or suspends just after the last check can still get a prompt that was already authorized.
 - a-stack does not promise that a notice arrives exactly once, or that a notice can be cancelled. When a notice is lost, `mail check` still shows the mail.
 
-To retry an enrollment, use the same operation ID, revision, credential and saved local capture. If the capture is missing or does not match, or the Agent already has a relay binding, the Operator must clear the runtime and give the Agent a new credential. Then enroll again with the new credential file. A Session transfer clears all runtime bindings, so enroll again at the destination. A transfer keeps mail budgets and pane holds.
+To retry an enrollment, use the same operation ID, revision, credential and saved local capture. If the capture is missing or does not match, or the Agent already has a relay binding, the Operator must clear the runtime and give the Agent a new credential. Then enroll again with the new credential file. A Session transfer clears all runtime bindings, so enroll again at the destination. A transfer keeps used extra-notice budgets and pane cooldowns.
 
 ### Relay records and trust
 
