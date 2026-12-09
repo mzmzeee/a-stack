@@ -53,7 +53,7 @@ git commit -m "a-stack X.Y.Z"
 git push
 ```
 
-Users then run `brew install mzmzeee/tap/a-stack`. The formula covers Linux and macOS (13 or later) on amd64 and arm64. It installs only the binary; for the service, users run `a-stack service install` (see [Start a-stack automatically](../docs/install.md#start-a-stack-automatically)). The service then runs the binary by its real path in the Homebrew Cellar, which changes with each version, so users run `a-stack service install` again after `brew upgrade`. Users update with `brew upgrade`, not `a-stack update`, then run `a-stack update --refresh`.
+Users then run `brew install mzmzeee/tap/a-stack`. The formula covers Linux and macOS (13 or later) on amd64 and arm64. It installs only the binary; for the service, users run `a-stack service install` (see [Start a-stack automatically](../docs/install.md#start-a-stack-automatically)). The service then runs the binary by its real path in the Homebrew Cellar, which changes with each version, so users run `a-stack service install` again after `brew upgrade`. Users update with `brew upgrade`, then run `a-stack update --refresh`; `a-stack update` refuses a Homebrew install.
 
 ## Publish the Scoop bucket
 

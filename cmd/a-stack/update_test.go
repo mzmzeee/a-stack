@@ -313,7 +313,7 @@ func TestUpdateRefusesAPackageManagerInstall(t *testing.T) {
 
 	_, errout := runUpdate(t, 1)
 	advice := "brew upgrade a-stack, then a-stack service install if you use the service, then a-stack update --refresh"
-	if !strings.Contains(errout, `"forbidden"`) || !strings.Contains(errout, "a-stack in "+keg+" is managed outside a-stack update; update it with "+advice+`"`) {
+	if !strings.Contains(errout, `"forbidden"`) || !strings.Contains(errout, keg+" is managed outside a-stack update; update it with "+advice+`"`) {
 		t.Fatalf("stderr %s", errout)
 	}
 
@@ -324,8 +324,11 @@ func TestUpdateRefusesAPackageManagerInstall(t *testing.T) {
 		t.Fatalf("check %q", out)
 	}
 
-	if out, _ := runUpdate(t, 0, "--check", "--json"); !strings.Contains(out, `"update_command":"`+advice+`"`) {
-		t.Fatalf("check json %q", out)
+	for _, current := range []string{"v0.1.0", "v0.2.0"} { // also when it is the latest
+		version = current
+		if out, _ := runUpdate(t, 0, "--check", "--json"); !strings.Contains(out, `"update_advice":"`+advice+`"`) {
+			t.Fatalf("check json %q", out)
+		}
 	}
 }
 

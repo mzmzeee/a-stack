@@ -489,9 +489,12 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 	}
 
 	// Homebrew links bin/a-stack into its Cellar, so check both paths.
-	for _, path := range []string{exe, resolved} {
-		if manager := packageUpdate(path); exeErr == nil && manager != "" && advice == "" {
-			managed, advice = path, updateAdvice(manager)
+	if exeErr == nil {
+		for _, p := range []string{exe, resolved} {
+			if manager := packageUpdate(p); manager != "" {
+				managed, advice = p, updateAdvice(manager)
+				break
+			}
 		}
 	}
 
@@ -509,10 +512,13 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 			line = "a-stack " + latest + " is available; you have " + current + ". Run a-stack update to install it."
 			if advice != "" {
 				line = strings.Replace(line, "Run a-stack update to install it", "Update it with "+advice, 1)
-				data["update_command"] = advice
 			}
 		} else if latest != current {
 			line = "a-stack " + current + " is newer than the latest release " + latest
+		}
+
+		if advice != "" {
+			data["update_advice"] = advice
 		}
 
 		return write(data, line)
@@ -527,7 +533,7 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 	}
 
 	if advice != "" {
-		return &stack.Error{Code: "forbidden", Message: "a-stack in " + managed + " is managed outside a-stack update; update it with " + advice}
+		return &stack.Error{Code: "forbidden", Message: managed + " is managed outside a-stack update; update it with " + advice}
 	}
 
 	exe = resolved
