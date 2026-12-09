@@ -52,7 +52,7 @@ Every fix ships a scenario that fails without it. Run that scenario against the 
 
 Run the crash workload locally with `A_STACK_CRASH_ITERATIONS=100 go test ./internal/stack -run TestMailSeededSIGKILLRecovery -count=1 -v`. Without the variable, it explicitly skips; the existing deterministic crash regression still runs.
 
-`scripts/nightly-mutation.sh` pins Gremlins v0.6.0 and limits the pilot to permission, scope, revision and cursor predicates in `lifecycle.go`, `tasks.go`, `task_change.go`, `dependencies.go` and `mail_reads.go`. It uses two workers and writes `.tmp/nightly/mutations.json` and a text log. `--dry-run` inventories mutants without executing them. A generous timeout multiplier accommodates compilation when the baseline is cached. The pilot is not a percentage gate: review lived and uncovered mutants, and report timeouts/nonviable mutants separately rather than count them as detected bugs. Tool errors still fail the job. No mutation tooling becomes a runtime module.
+`scripts/nightly-mutation.sh` pins Gremlins v0.6.0 and limits the pilot to permission, scope, revision and cursor predicates in `lifecycle.go`, `tasks.go`, `task_change.go`, `dependencies.go`, `answer.go` and `mail_reads.go`. It uses two workers and writes `.tmp/nightly/mutations.json` and a text log. `--dry-run` inventories mutants without executing them. A generous timeout multiplier accommodates compilation when the baseline is cached. The pilot is not a percentage gate: review lived and uncovered mutants, and report timeouts/nonviable mutants separately rather than count them as detected bugs. Tool errors still fail the job. No mutation tooling becomes a runtime module.
 
 ## Rule choices
 

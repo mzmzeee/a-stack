@@ -775,21 +775,26 @@ class Bench:
         tok = hashlib.sha256(b"x").hexdigest()
         from_internal = __import__("re")
         first_task, last_task = self.tasks[0]["id"], self.tasks[-1]["id"]
-        task_columns = "".join(
+        stack_source = "".join(
             (REPO / "internal/stack" / name).read_text()
             for name in ("tasks.go", "dependencies.go")
         )
-        cols = from_internal.search(
-            r"const taskColumns = `(.*?)`", task_columns, from_internal.S
-        ).group(1)
+
+        def go_const(name):
+            found = from_internal.search(
+                r"const " + name + r" = `(.*?)`", stack_source, from_internal.S
+            )
+            if not found:
+                raise SystemExit(f"bench: const {name} not found in internal/stack")
+            return found.group(1)
+
+        cols = go_const("taskColumns")
+        cycle_sql = go_const("cycleCheckSQL")
+        # The v0.1.2 cycle check, kept as a baseline for comparison.
         old_cycle_sql = (
             "WITH RECURSIVE reachable(id) AS (SELECT ? UNION SELECT d.dependent_id FROM dependencies d JOIN reachable p "
             "ON d.prerequisite_id=p.id WHERE d.session_id=?) SELECT count(*) FROM reachable WHERE id=?"
         )
-        found = from_internal.search(
-            r"const cycleCheckSQL = `(.*?)`", task_columns, from_internal.S
-        )
-        cycle_sql = found.group(1) if found else old_cycle_sql
         queries = {
             "authenticate": (
                 "SELECT kind,subject_id,session_id,expires_at FROM capabilities WHERE token_hash=?",
