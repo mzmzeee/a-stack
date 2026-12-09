@@ -282,10 +282,10 @@ func queryTask(name string) (content string, ok bool) {
 
 // taskRunning uses the numeric Task Scheduler state, not the localized
 // status text from schtasks. A stopped installed task must not be started
-// by update.
-func taskRunning(name string) bool {
+// by update. It fails when PowerShell is blocked or has no ScheduledTasks.
+func taskRunning(name string) (bool, error) {
 	out, err := runCommand("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "[int](Get-ScheduledTask -TaskName '"+name+"').State")
-	return err == nil && strings.TrimSpace(out) == "4"
+	return err == nil && strings.TrimSpace(out) == "4", err
 }
 
 // schtasksCommand runs service install, uninstall or status with Task
@@ -319,13 +319,19 @@ func schtasksCommand(command, name, state string, data map[string]any) ([]string
 func schtasksInstall(name, state, log string, data map[string]any) ([]string, error) {
 	// An installed task that does not run now owns no state directory.
 	old, installed := queryTask(name)
-	running := taskRunning(name)
+	running, err := taskRunning(name)
+	if err != nil {
+		// Without the task state, a service that answers beside an installed
+		// task counts as the task's, so the owner check cannot lock it out.
+		_, _, healthErr := health(state)
+		running = installed && healthErr == nil
+	}
 
 	return installService(managedService{
-		manager: "Task Scheduler", unit: "the task " + name, kind: "task", running: running, stale: running,
+		manager: "Task Scheduler", unit: "the task " + name, kind: "task", subject: "the Task Scheduler task " + name, created: "Created", running: running, stale: running,
 		logs:    "schtasks /Query /TN " + name + " /V /FO LIST and " + log,
 		again:   "It starts when you log in, and again within a minute after it stops.",
-		restart: stack.ServiceCommand("restart"),
+		restart: restartCommand(name),
 		render: func(exe string) (string, error) {
 			account, err := taskUser()
 			if err != nil {
@@ -334,7 +340,7 @@ func schtasksInstall(name, state, log string, data map[string]any) ([]string, er
 
 			return renderTask(account, exe, state)
 		},
-		write: func(exe, content string) (string, string, error) {
+		write: func(exe, content string) (string, error) {
 			status := "created"
 			if installed {
 				status = "updated"
@@ -346,12 +352,11 @@ func schtasksInstall(name, state, log string, data map[string]any) ([]string, er
 				}
 			}
 
-			line := map[string]string{"created": "Created", "updated": "Updated", "unchanged": "Kept"}[status] + " the Task Scheduler task " + name + map[string]string{"created": ".", "updated": "; it differed from the task of this a-stack.", "unchanged": "; it is up to date."}[status]
 			if status == "unchanged" {
-				return status, line, nil
+				return status, nil
 			}
 
-			return status, line, createTask(name, content)
+			return status, createTask(name, content)
 		},
 		start: func(status string) error {
 			if running {

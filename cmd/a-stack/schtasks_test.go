@@ -18,6 +18,7 @@ type fakeTasks struct {
 	calls   []string
 	task    string
 	running bool // /Run starts the task, /End stops it
+	blocked bool // PowerShell cannot read the task state
 	replies map[string]func() (string, error)
 }
 
@@ -42,6 +43,10 @@ func schtasksSetup(t *testing.T) (f *fakeTasks, exe, state string) {
 	taskUser = func() (string, error) { return `DESKTOP\me & you`, nil }
 	runCommand = func(name string, args ...string) (string, error) {
 		if name == "powershell.exe" && strings.Contains(args[len(args)-1], "Get-ScheduledTask") { // taskRunning
+			if f.blocked {
+				return "running scripts is disabled on this system", errExit
+			}
+
 			if f.running && f.task != "" {
 				return "4", nil
 			}
@@ -293,6 +298,13 @@ func TestSchtasksInstallRefusesAForegroundServe(t *testing.T) {
 	f.task, f.calls = task, nil
 	if _, errout = runService(t, 1, "install", "--state-dir", state); !strings.Contains(errout, "outside Task Scheduler; press Ctrl-C") || f.task != task || !slices.Equal(f.calls, []string{"/Query /TN a-stack-S-1-5-21-1234 /XML"}) {
 		t.Fatalf("stopped task: %v %s", f.calls, errout)
+	}
+
+	// When PowerShell cannot read the task state, a service that answers
+	// beside the installed task is the task's: install must not lock it out.
+	f.blocked, f.calls = true, nil
+	if out, _ := runService(t, 0, "install", "--state-dir", state); !strings.Contains(out, "Kept the Task Scheduler task") || !slices.Equal(f.calls, []string{"/Query /TN a-stack-S-1-5-21-1234 /XML"}) {
+		t.Fatalf("blocked PowerShell: %v %s", f.calls, out)
 	}
 }
 

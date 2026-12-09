@@ -355,6 +355,8 @@ type managedService struct {
 	manager string   // systemd, launchd or Task Scheduler
 	unit    string   // the unit, agent or task, as errors name it
 	kind    string   // unit, plist or task
+	subject string   // the file, or the task, that install writes
+	created string   // the verb for a new definition: Wrote or Created
 	logs    string   // where to look when the service does not answer
 	again   string   // when the manager starts the service again
 	restart string   // the command that applies a changed definition
@@ -362,9 +364,8 @@ type managedService struct {
 	stale   bool     // a running service keeps an older definition until restarted
 	notes   []string // lines after the command
 	render  func(exe string) (string, error)
-	// write installs the definition and returns created, updated or
-	// unchanged, with a line that says so.
-	write func(exe, content string) (status, line string, err error)
+	// write installs the definition and returns created, updated or unchanged.
+	write func(exe, content string) (status string, err error)
 	// start runs the service unless it runs. When the manager does not take
 	// a new definition, start removes it again, so that the failed install
 	// leaves nothing behind.
@@ -395,7 +396,7 @@ func installService(m managedService, state string, data map[string]any) ([]stri
 		return nil, err
 	}
 
-	status, line, err := m.write(exe, content)
+	status, err := m.write(exe, content)
 	if err != nil {
 		return nil, err
 	}
@@ -405,6 +406,7 @@ func installService(m managedService, state string, data map[string]any) ([]stri
 	}
 
 	data["unit_file_status"], data["binary"], data["state_dir"] = status, exe, state
+	line := map[string]string{"created": m.created, "updated": "Updated", "unchanged": "Kept"}[status] + " " + m.subject + map[string]string{"created": ".", "updated": "; it differed from the " + m.kind + " of this a-stack.", "unchanged": "; it is up to date."}[status]
 	lines := append([]string{line, "It runs " + exe + " serve --state-dir " + state + "."}, m.notes...)
 
 	url, err := waitForService(state)
@@ -424,25 +426,25 @@ func installService(m managedService, state string, data map[string]any) ([]stri
 }
 
 // writeServiceFile is the write step of a definition in file.
-func writeServiceFile(file, kind string) func(exe, content string) (status, line string, err error) {
-	return func(_, content string) (string, string, error) {
+func writeServiceFile(file string) func(exe, content string) (string, error) {
+	return func(_, content string) (string, error) {
 		old, err := os.ReadFile(file)
 		status := "unchanged"
 		if os.IsNotExist(err) {
 			status = "created"
 		} else if err != nil {
-			return "", "", &stack.Error{Code: "storage_unavailable", Message: "cannot read " + file}
+			return "", &stack.Error{Code: "storage_unavailable", Message: "cannot read " + file}
 		} else if string(old) != content {
 			status = "updated"
 		}
 
 		if status != "unchanged" {
 			if err = writeFileAtomic(file, content); err != nil {
-				return "", "", &stack.Error{Code: "storage_unavailable", Message: "cannot write " + file + ": " + err.Error()}
+				return "", &stack.Error{Code: "storage_unavailable", Message: "cannot write " + file + ": " + err.Error()}
 			}
 		}
 
-		return status, map[string]string{"created": "Wrote ", "updated": "Updated ", "unchanged": "Kept "}[status] + file + map[string]string{"created": ".", "updated": "; it differed from the " + kind + " of this a-stack.", "unchanged": "; it is up to date."}[status], nil
+		return status, nil
 	}
 }
 
@@ -458,12 +460,12 @@ func waitForService(state string) (url string, err error) {
 func serviceInstall(unit, file, state, home string, data map[string]any) ([]string, error) {
 	_, err := systemctl("is-active", "--quiet", unit)
 	m := managedService{
-		manager: "systemd", unit: unit + ".service", kind: "unit", running: err == nil, stale: err == nil,
+		manager: "systemd", unit: unit + ".service", kind: "unit", subject: file, created: "Wrote", running: err == nil, stale: err == nil,
 		logs:    "systemctl --user status " + unit + " and journalctl --user -u " + unit,
 		again:   "It starts again after a crash and when you log in.",
-		restart: "systemctl --user restart " + unit,
+		restart: restartCommand(unit),
 		render:  func(exe string) (string, error) { return renderUnit(exe, state, home) },
-		write:   writeServiceFile(file, "unit"),
+		write:   writeServiceFile(file),
 		start: func(status string) error {
 			undo := func(err error) error {
 				if status == "created" {
@@ -580,7 +582,8 @@ func serviceProgram() (binary, state string, running bool) {
 	case "windows":
 		content, ok := queryTask(unit)
 		binary, state, _ = taskCommand(content)
-		return binary, state, ok && taskRunning(unit)
+		running, _ := taskRunning(unit)
+		return binary, state, ok && running
 	}
 
 	home, err := os.UserHomeDir()

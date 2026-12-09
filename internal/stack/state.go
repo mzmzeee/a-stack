@@ -306,21 +306,33 @@ const LaunchdLabel = "dev.a-stack"
 // SIGTERM; serve then exits with 0, and launchd starts it again only after
 // a failure.
 func ServiceCommand(verb string) string {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		name, err := WindowsTaskName()
 		if err != nil {
 			return "a-stack service status"
 		}
 
+		return ServiceCommandFor("windows", name, verb)
+	case "darwin":
+		return ServiceCommandFor("darwin", LaunchdLabel, verb)
+	}
+
+	return ServiceCommandFor(runtime.GOOS, "a-stack", verb)
+}
+
+// ServiceCommandFor is ServiceCommand for the systemd unit, launchd label or
+// Task Scheduler task name on goos.
+func ServiceCommandFor(goos, name, verb string) string {
+	switch goos {
+	case "windows":
 		return windowsServiceCommand(verb, name)
-	}
-
-	if runtime.GOOS == "darwin" {
+	case "darwin":
 		action := map[string]string{"start": "kickstart", "stop": "kill TERM", "restart": "kickstart -k"}[verb]
-		return "launchctl " + action + " gui/" + strconv.Itoa(os.Getuid()) + "/" + LaunchdLabel
+		return "launchctl " + action + " gui/" + strconv.Itoa(os.Getuid()) + "/" + name
 	}
 
-	return "systemctl --user " + verb + " a-stack"
+	return "systemctl --user " + verb + " " + name
 }
 
 func (l *stateLock) close() { unlockFile(l.file) }

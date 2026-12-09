@@ -210,31 +210,39 @@ func launchdInstall(label, target, file, state, log string, data map[string]any)
 	loaded := active != ""
 
 	return installService(managedService{
-		manager: "launchd", unit: label, kind: "plist", running: active == "running", stale: loaded,
+		manager: "launchd", unit: label, kind: "plist", subject: file, created: "Wrote", running: active == "running", stale: loaded,
 		logs:    "launchctl print " + target + " and " + log,
 		again:   "It starts again after a failure and when you log in.",
 		restart: "launchctl bootout " + target + " && launchctl bootstrap " + launchdDomain() + " " + file,
 		render:  func(exe string) (string, error) { return renderPlist(label, exe, state, log) },
-		write:   writeServiceFile(file, "plist"),
+		write:   writeServiceFile(file),
 		start: func(status string) error {
-			var err error
+			undo := func(err error) error {
+				if status == "created" {
+					os.Remove(file)
+				}
+
+				return err
+			}
 			if loaded {
 				// Start it if it stopped; a running agent stays as it is.
-				if out, kickErr := launchctl("kickstart", target); kickErr != nil {
-					err = launchdFailed("kickstart "+target, out)
+				if out, err := launchctl("kickstart", target); err != nil {
+					return undo(launchdFailed("kickstart "+target, out))
 				}
-			} else if out, enableErr := launchctl("enable", target); enableErr != nil {
-				// enable undoes an earlier launchctl disable, which blocks bootstrap.
-				err = launchdFailed("enable "+target, out)
-			} else if out, bootErr := launchctl("bootstrap", launchdDomain(), file); bootErr != nil {
-				err = launchdFailed("bootstrap "+launchdDomain()+" "+file, out)
+
+				return nil
 			}
 
-			if err != nil && status == "created" {
-				os.Remove(file)
+			// enable undoes an earlier launchctl disable, which blocks bootstrap.
+			if out, err := launchctl("enable", target); err != nil {
+				return undo(launchdFailed("enable "+target, out))
 			}
 
-			return err
+			if out, err := launchctl("bootstrap", launchdDomain(), file); err != nil {
+				return undo(launchdFailed("bootstrap "+launchdDomain()+" "+file, out))
+			}
+
+			return nil
 		},
 	}, state, data)
 }

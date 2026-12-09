@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,7 +152,7 @@ func TestUpdateRestartsManagedServices(t *testing.T) {
 					t.Fatalf("restarted=%v, calls=%v", restarted, calls)
 				}
 
-				if mode == "running" && (!strings.Contains(out, "Restarting the service:") || !strings.Contains(out, "Restarted the service; it runs v0.2.0")) {
+				if mode == "running" && (!strings.Contains(out, "Restarting the service\n") || !strings.Contains(out, "Restarted the service; it runs v0.2.0")) {
 					t.Fatal(out)
 				}
 
@@ -162,7 +164,14 @@ func TestUpdateRestartsManagedServices(t *testing.T) {
 					t.Fatal(errout)
 				}
 
-				if code != 0 && !strings.Contains(strings.ReplaceAll(errout, `\u0026`, "&"), stack.ServiceCommand("restart")) {
+				// The manual restart names this manager and this unit.
+				hint := map[string]string{
+					"linux":   "systemctl --user restart a-stack-update-test",
+					"darwin":  "launchctl kickstart -k gui/" + strconv.Itoa(os.Getuid()) + "/dev.a-stack-update-test",
+					"windows": "schtasks /End /TN a-stack-update-test\nAfter the service stops: schtasks /Run /TN a-stack-update-test",
+				}[manager]
+				var failure struct{ Error struct{ Message string } }
+				if code != 0 && (json.Unmarshal([]byte(errout), &failure) != nil || !strings.HasSuffix(failure.Error.Message, "restart it manually: "+hint)) {
 					t.Fatal(errout)
 				}
 
