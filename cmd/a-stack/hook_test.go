@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -1352,6 +1353,24 @@ func TestHookSettingsKeepForeignBytes(t *testing.T) {
 	text := string(data)
 	if err != nil || !strings.Contains(text, `\u00e9 \/ & x`) || !strings.Contains(text, "1.50") || strings.Index(text, `"Z"`) > strings.Index(text, `"A"`) || strings.Index(text, `"matcher"`) > strings.Index(text, `"command": "foreign"`) {
 		t.Fatalf("install rewrote foreign values: %v %s", err, text)
+	}
+
+	// Refresh and share rewrite a hook command in place: the foreign group
+	// beside it keeps its key order.
+	foreignGroup := regexp.MustCompile(`"matcher": "",\s*"hooks": \[\s*\{\s*"type": "command",\s*"command": "foreign",\s*"timeout": 5`)
+
+	if changed, err := rewriteHookCommands(file, func(command string) (string, error) {
+		if strings.Contains(command, "a-stack") {
+			return strings.Replace(command, " hook --worktree", " hook --no-mail-nudge --worktree", 1), nil
+		}
+
+		return "", nil
+	}); err != nil || !changed {
+		t.Fatal("rewrite changed nothing", err)
+	}
+
+	if data, err = os.ReadFile(file); err != nil || !foreignGroup.Match(data) || !strings.Contains(string(data), "--no-mail-nudge") {
+		t.Fatalf("rewrite reordered a foreign group: %v %s", err, data)
 	}
 
 	if changed, err := mergeHooks(file, "claude", "/w", hookIdentity{}, ""); err != nil || !changed {

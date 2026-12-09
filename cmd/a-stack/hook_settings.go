@@ -245,24 +245,28 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 		return false, nil
 	}
 
+	// Groups and hooks stay raw, so only a changed hook and the group that
+	// holds it are written again; their siblings keep their key order.
 	changed := false
 	for event, raw := range events {
-		var groups []map[string]json.RawMessage
+		var groups []json.RawMessage
 		if json.Unmarshal(raw, &groups) != nil {
 			continue
 		}
 
 		eventChanged := false
-		for _, group := range groups {
-			var hooks []map[string]json.RawMessage
-			if json.Unmarshal(group["hooks"], &hooks) != nil {
+		for i, rawGroup := range groups {
+			var group map[string]json.RawMessage
+			var hooks []json.RawMessage
+			if json.Unmarshal(rawGroup, &group) != nil || json.Unmarshal(group["hooks"], &hooks) != nil {
 				continue
 			}
 
 			groupChanged := false
-			for _, hook := range hooks {
+			for k, rawHook := range hooks {
+				var hook map[string]json.RawMessage
 				var kind, command string
-				if json.Unmarshal(hook["type"], &kind) != nil || kind != "command" || json.Unmarshal(hook["command"], &command) != nil {
+				if json.Unmarshal(rawHook, &hook) != nil || json.Unmarshal(hook["type"], &kind) != nil || kind != "command" || json.Unmarshal(hook["command"], &command) != nil {
 					continue
 				}
 
@@ -273,12 +277,14 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 
 				if updated != "" && updated != command {
 					hook["command"], _ = marshalSettings(updated)
+					hooks[k], _ = marshalSettings(hook)
 					groupChanged = true
 				}
 			}
 
 			if groupChanged {
 				group["hooks"], _ = marshalSettings(hooks)
+				groups[i], _ = marshalSettings(group)
 				eventChanged = true
 			}
 		}
@@ -307,14 +313,17 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 // raw, so they keep their key order and escapes, and a settings file in a
 // dotfiles repository gets no noisy diff.
 func encodeSettings(doc map[string]json.RawMessage) ([]byte, error) {
+	data, err := marshalSettings(doc)
+	if err != nil {
+		return nil, err
+	}
+
 	var out bytes.Buffer
+	if err = json.Indent(&out, data, "", "  "); err != nil {
+		return nil, err
+	}
 
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	err := encoder.Encode(doc)
-
-	return out.Bytes(), err
+	return append(out.Bytes(), '\n'), nil
 }
 
 // marshalSettings is json.Marshal that keeps &, < and > as written, as the
