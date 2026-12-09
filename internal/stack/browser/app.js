@@ -1,4 +1,6 @@
 // The entry module: render, the bars and controls, the attention list and startup.
+// Modules import each other in cycles, so top-level code in a module must not
+// call an import: it may not be initialized yet.
 import {
   $,
   age,

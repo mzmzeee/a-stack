@@ -612,7 +612,7 @@ class Run:
         return path
 
     def browser(self):
-        # Like app.js, trade a view link's one-time code for a view token. The
+        # Like api.js, trade a view link's one-time code for a view token. The
         # redeem endpoint ignores the Operator bearer that api() sends. The
         # returned link is a second, unused one.
         code = urlsplit(self.cli("open", *self.context, "--no-browser")["url"]).fragment

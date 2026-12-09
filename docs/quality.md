@@ -29,7 +29,7 @@ The script does not change `go.mod` and installs nothing globally. Go tools go t
 | Tests | `go test -count=1 -coverprofile=.tmp/coverage.out ./...` | Full suite, fresh, with a coverage summary. |
 | Races | `go test -race -count=1 ./...` | Full suite under the race detector. |
 | Build | `go build -o .tmp/a-stack ./cmd/a-stack` | The product binary. |
-| Browser script | `node --check`, oxlint 1.89.0 | Syntax, then the rules in `.oxlintrc.json`. |
+| Browser script | `node --input-type=module --check` on each `browser/*.js`, oxlint 1.89.0 | Syntax, then the rules in `.oxlintrc.json`. |
 | Validation runner | `python3 -m py_compile`, Ruff 0.17.2 | Syntax, then the rules in `ruff.toml`. |
 | Shell scripts | ShellCheck 0.11.0 | `scripts/check.sh`, `scripts/build-release.sh` and `install.sh`. |
 | CI config | actionlint 1.7.12, zizmor 1.31.1 | `.github/` workflow syntax and workflow security. |

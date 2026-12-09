@@ -14,7 +14,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 - `hook enroll` refuses unless `hook status` would show this Agent's hooks as installed for the folder: it names hooks of another Agent and hooks of an older credential, and asks for `hook install` first.
 - `mail check --cursor-file` leaves out your own messages, still moves the cursor past them, and counts them in `own_skipped`. Own mail is matched by the sender's Agent ID. A check without a cursor file still shows every message.
 - `a-stack new --orchestrator` creates a private folder next to the credential, names it in the brief for the mail cursor file, and installs Claude Code hooks with `--project`. On Windows it offers only Claude Code and Codex hooks and has no Herdr clause.
-- The browser view's script and style sheet are split into smaller files: `app.js` is now an ES module that imports nine others, and `app.css` loads with `cards.css` and `panels.css`. The view looks and works the same; the service serves each file under `/assets/` with its own ETag.
+- The browser view's script and style sheet are split into smaller files: `app.js` is now an ES module that loads nine others, and `app.css` loads with `cards.css` and `panels.css`. The view looks and works the same; the service serves each file under `/assets/` with its own ETag.
 
 ### Fixed
 

@@ -26,7 +26,11 @@ var browserTemplate = template.Must(template.ParseFS(browserFiles, "browser/inde
 // page compares it with the service's revision to offer a reload.
 var browserAssetTags, browserAssets = func() (map[string]string, string) {
 	tags, all := map[string]string{}, sha256.New()
-	files, _ := browserFiles.ReadDir("browser")
+	files, err := browserFiles.ReadDir("browser")
+	if err != nil {
+		panic(err)
+	}
+
 	for _, file := range files {
 		name := "browser/" + file.Name()
 		b, _ := browserFiles.ReadFile(name)

@@ -1244,7 +1244,7 @@ class Bench:
                     break
 
     def browser(self, stop_event, tok, log):
-        """Emulates app.js refresh(): conditional snapshot every 2 s, full parallel
+        """Emulates api.js refresh(): conditional snapshot every 2 s, full parallel
         collection on change, three attempts on 409, then 4-30 s backoff."""
         etag, known, failures = "", 0, 0
         ctx = self.ctx(self.session)
@@ -1323,7 +1323,7 @@ class Bench:
                     if errors:
                         entry["conflicts"] += 1
                         if 409 in errors and attempt < 2:
-                            entry["requests"] += 1  # app.js re-fetches the shell page
+                            entry["requests"] += 1  # api.js re-fetches the shell page
                             continue
                         entry["outcome"] = "failed"
                         break
@@ -1468,7 +1468,7 @@ class Bench:
                 "operator",
             )[2]
         )["data"]["url"]
-        # Like app.js: trade the link's one-time code for a view token (never printed).
+        # Like api.js: trade the link's one-time code for a view token (never printed).
         status, data, _ = self.api.raw(
             "/v1/browser/redeem",
             {**self.ctx(self.session), "code": urlsplit(view).fragment},
