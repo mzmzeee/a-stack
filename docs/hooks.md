@@ -38,19 +38,7 @@ Resume and compaction keep the same native ID and enrollment. A new session, a f
 
 Enrollment is a private local cache file, `enrollment`, next to the Agent's hook cursors. It records the machine marker, credential fingerprint, native session, harness, canonical folder and Agent identity revision. The machine marker is random and is kept in the parent hook cache folder. Keep this cache on this machine; do not sync it to other machines. If you delete it, the hooks stay silent until the Agent enrolls again. Before they act, hooks authenticate and check the current Agent revision and that the Session is open.
 
-Update/refresh adds the harness identifier to recognized released hook commands
-in user settings and the current project settings. It preserves foreign commands,
-extra settings and linked files. The refresh prints a one-time migration message
-when it changes commands; JSON output carries it in `warnings`, including the
-updater handoff. Each Agent then runs `me hook enroll` or binds through Herdr.
-Hooks of a deleted worktree or credential get the identifier too, with no
-marker, and never stop the refresh of the other hooks in their file. When a
-linked settings file still holds hooks to upgrade, or the refresh cannot read
-it, the refresh names it in a warning: run `hook install` again for each
-folder whose hooks it holds.
-`hook enroll` refuses hooks without the identifier, or in an older form, because
-they stay silent; it asks for `hook install` or `a-stack update --refresh`.
-Refresh also saves a private pending-enrollment marker keyed by the Agent credential and hook worktree. This survives old updaters that discard the JSON warning. Explicit Agent commands such as `me session inspect`, `me mail check` and `me task show` print one short reminder per invocation on stderr until enrollment succeeds. They do not choose an Agent by the current folder or change stdout JSON. Enrollment clears the markers for that credential and worktree, including unused harnesses installed by default; it leaves other worktrees and credentials alone. Hook events never print this diagnostic.
+`a-stack update` and `update --refresh` add the harness name to recognized released hook commands in the user settings and the current project settings. They keep foreign commands, other settings and linked files. When the refresh changes commands, it prints a one-time migration message; JSON output carries it in `warnings`, also through the updater handoff. Each Agent then runs `me hook enroll` or binds through Herdr. Hooks of a deleted worktree or credential get the harness name too, with no marker, and never stop the refresh of the other hooks in their file. When a linked settings file still holds hooks to upgrade, or the refresh cannot read it, the refresh names the file in a warning: run `hook install` again for each folder whose hooks it holds. `hook enroll` refuses hooks that lack the harness name or use an older form, because such hooks stay silent; it asks for `hook install` or `a-stack update --refresh`. The refresh also saves a private pending-enrollment marker for each Agent credential and hook worktree, so an old updater that drops the JSON warning cannot hide it. Until enrollment succeeds, explicit Agent commands such as `me session inspect`, `me mail check` and `me task show` print one short reminder on stderr each time they run. They do not choose an Agent by the current folder or change the JSON on stdout. Enrollment clears the markers for that credential and worktree, including those of harnesses installed by default and not used; it leaves other worktrees and credentials alone. Hook events never print this reminder.
 
 After a Session share or unshare, installed hook commands point to the new credentials, but the native enrollment does not move with them. Every Agent must bind or enroll again; the old enrollment belongs to the old credential and does not work for the imported Agent.
 
