@@ -73,6 +73,27 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// postJSON decodes the POST body into a T and writes what call returns.
+func postJSON[T any](w http.ResponseWriter, r *http.Request, call func(T) (any, error)) {
+	var request T
+	var data any
+
+	var err error = failure("invalid_input", "POST JSON required")
+	if r.Method == http.MethodPost {
+		err = requestJSON(w, r, &request)
+	}
+
+	if err == nil {
+		data, err = call(request)
+	}
+
+	if err != nil {
+		writeError(w, err)
+	} else {
+		writeJSON(w, http.StatusOK, map[string]any{"data": data})
+	}
+}
+
 func writeError(w http.ResponseWriter, err error) {
 	e := publicError(err)
 	if e.RetryAfter > 0 {
@@ -333,6 +354,16 @@ type readConn struct {
 	read atomic.Bool
 }
 
+// CloseWrite keeps the half-close that net/http uses to deliver a reply
+// before it closes a connection whose client is still sending.
+func (c *readConn) CloseWrite() error {
+	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+
+	return nil
+}
+
 func (c *readConn) Read(b []byte) (int, error) {
 	n, err := c.Conn.Read(b)
 	if n > 0 {
@@ -445,6 +476,11 @@ func (s *Service) dispatch(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+
+	// Each handler still refuses a non-owner before it reads the body.
+	if slowRequest(r.URL.Path) && p.Kind == OperatorCapability {
+		allowSlowRequest(w)
 	}
 
 	if r.ContentLength > int64(apiSizeLimit(r.URL.Path)) {

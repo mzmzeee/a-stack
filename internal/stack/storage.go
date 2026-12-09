@@ -73,6 +73,9 @@ func (s *Store) Status() (StorageStatus, error) {
 	return status, nil
 }
 
+// backupCopied, when set by a test, runs while a backup is in progress.
+var backupCopied func()
+
 // Backup is SQLite VACUUM INTO, followed by integrity checking and fsync. The
 // private destination must not exist. This maintenance operation changes no
 // domain records; retry with an existing destination conflicts, never overwrites.
@@ -139,6 +142,10 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 		return empty, storageError(err)
 	}
 
+	if backupCopied != nil {
+		backupCopied()
+	}
+
 	backup, err := sql.Open("sqlite3", fileURI(staging)+"?mode=ro&_busy_timeout=5000")
 	if err != nil {
 		return empty, storageError(err)
@@ -179,37 +186,32 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 	return StorageStatus{DatabaseID: s.id, DatabaseBytes: info.Size()}, nil
 }
 
+type backupRequest struct {
+	Destination string `json:"destination"`
+}
+
 func (s *Service) storageHTTP(w http.ResponseWriter, r *http.Request, token string, p Principal) bool {
-	var data any
-	var err error
 	switch r.URL.Path {
 	case "/v1/storage":
 		if r.Method != http.MethodGet {
-			err = failure("invalid_input", "GET required")
-		} else if err = operator(p); err == nil {
-			data, err = s.Store.Status()
+			writeError(w, failure("invalid_input", "GET required"))
+		} else if err := operator(p); err != nil {
+			writeError(w, err)
+		} else if status, err := s.Store.Status(); err != nil {
+			writeError(w, err)
+		} else {
+			writeJSON(w, http.StatusOK, map[string]any{"data": status})
 		}
 	case "/v1/storage/backup":
-		var request struct {
-			Destination string `json:"destination"`
-		}
-		if r.Method != http.MethodPost {
-			err = failure("invalid_input", "POST required")
-		} else if err = operator(p); err == nil {
-			allowSlowRequest(w)
-
-			if err = requestJSON(w, r, &request); err == nil {
-				data, err = s.Store.Backup(r.Context(), token, request.Destination)
+		postJSON(w, r, func(q backupRequest) (any, error) {
+			if err := operator(p); err != nil {
+				return nil, err
 			}
-		}
+
+			return s.Store.Backup(r.Context(), token, q.Destination)
+		})
 	default:
 		return false
-	}
-
-	if err != nil {
-		writeError(w, err)
-	} else {
-		writeJSON(w, http.StatusOK, map[string]any{"data": data})
 	}
 
 	return true

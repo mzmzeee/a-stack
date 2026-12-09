@@ -894,44 +894,28 @@ func TestMigrationTableHasEveryVersion(t *testing.T) {
 	}
 }
 
-// TestBackupLeavesTheServiceWritable writes while a backup copies the
-// database: the backup must not hold the service's one connection.
+// TestBackupLeavesTheServiceWritable writes while a backup is in progress:
+// the backup must not hold the service's one connection.
 func TestBackupLeavesTheServiceWritable(t *testing.T) {
 	s, _, c := startTest(t)
-	execTest(t, s.Store, "CREATE TABLE filler(b BLOB)")
 
-	for range 32 {
-		execTest(t, s.Store, "INSERT INTO filler VALUES(randomblob(1048576))")
+	var write error
+
+	backupCopied = func() {
+		// Fails with a deadline error if the backup holds the connection.
+		wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+
+		_, write = s.Store.db.ExecContext(wait, "CREATE TABLE written_during_backup(value)")
 	}
+	defer func() { backupCopied = nil }()
 
-	parent := privateTestDir(t)
-	done := make(chan error, 1)
-	go func() {
-		_, err := s.Store.Backup(ctx, c.Token, filepath.Join(parent, "backup.db"))
-		done <- err
-	}()
-
-	for started := false; !started; {
-		matches, _ := filepath.Glob(filepath.Join(parent, ".a-stack-backup-*"))
-		started = len(matches) > 0
-
-		select {
-		case err := <-done:
-			t.Fatal("the backup ended before the copy was seen", err)
-		default:
-		}
-	}
-
-	execTest(t, s.Store, "INSERT INTO filler VALUES(x'00')")
-
-	select {
-	case err := <-done:
-		t.Fatal("the write waited for the whole backup", err)
-	default:
-	}
-
-	if err := <-done; err != nil {
+	if _, err := s.Store.Backup(ctx, c.Token, filepath.Join(privateTestDir(t), "backup.db")); err != nil {
 		t.Fatal(err)
+	}
+
+	if write != nil {
+		t.Fatal("the write waited for the backup:", write)
 	}
 }
 
@@ -944,6 +928,16 @@ func TestShutdownClosesAnUnusedConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	accepted := make(chan struct{})
+	track := s.server.ConnState
+	s.server.ConnState = func(c net.Conn, state http.ConnState) {
+		track(c, state)
+
+		if state == http.StateNew {
+			close(accepted)
+		}
+	}
+
 	done := make(chan error, 1)
 	go func() { done <- s.Serve() }()
 
@@ -953,7 +947,7 @@ func TestShutdownClosesAnUnusedConnection(t *testing.T) {
 	}
 	defer conn.Close()
 
-	time.Sleep(200 * time.Millisecond) // let Serve accept it
+	<-accepted
 
 	c, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -970,5 +964,40 @@ func TestShutdownClosesAnUnusedConnection(t *testing.T) {
 
 	if err = <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestReadConnKeepsCloseWrite: net/http half-closes a connection to deliver a
+// reply to a client that is still sending; the wrapper must pass it on.
+func TestReadConnKeepsCloseWrite(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	client, err := net.Dial("tcp4", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	server, err := readListener{listener}.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	half, ok := server.(interface{ CloseWrite() error })
+	if !ok {
+		t.Fatal("the wrapper hides CloseWrite")
+	}
+
+	if err = half.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = client.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatal("the client saw no half-close:", err)
 	}
 }

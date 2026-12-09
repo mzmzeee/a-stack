@@ -95,7 +95,6 @@ func (s *Service) transferHTTP(w http.ResponseWriter, r *http.Request, token str
 		}
 
 		defer s.transferBusy.Store(false)
-		allowSlowRequest(w)
 	}
 
 	var data any
