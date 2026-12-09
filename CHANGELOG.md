@@ -6,7 +6,7 @@ The release workflow uses the section of a version as the notes of its GitHub re
 
 ## [Unreleased]
 
-Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy), then migrates schema 15 to 16. It needs free space of three times the size of `state.db`. Older versions cannot open schema 16: to go back, restore that copy, and changes made after it are lost. Mentions sent before the upgrade get no extra Herdr notice. Existing pane cooldowns stay.
+Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy), then migrates schema 15 to 16. It needs free space of three times the size of `state.db`. Older versions cannot open schema 16: to go back, restore that copy, and changes made after it are lost. Mentions whose Herdr notice was already sent before the upgrade, or whose extra notice was already tried, get no extra notice. Existing pane cooldowns stay.
 
 ### Changed
 

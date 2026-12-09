@@ -6,7 +6,7 @@ Each command prints `{"data": ...}` on stdout. A change returns a receipt: `data
 
 ## Enroll your own hook session
 
-After installing hooks, run `me hook enroll --claude` (or `--codex`, `--pi`, `--opencode`) from your own session in the hook working folder. It detects native session metadata; it does not install config files. With no flag it requires one unambiguous harness. If metadata is missing, pass `--native-session NATIVE_ID` or use your own `me herdr bind`. This local command needs no operation ID or expected revision. Success prints `enrolled: true` with `--json`. Every new native session must enroll. After compaction or a resume of the same native session ID, do not enroll again.
+After installing hooks, run `me hook enroll --claude` (or `--codex`, `--pi`, `--opencode`) from your own session in the hook working folder. It detects native session metadata; it does not install config files. With no flag it requires one unambiguous harness. If metadata is missing, pass `--native-session NATIVE_ID` or use your own `me herdr bind`. This local command needs no operation ID or expected revision. Success prints `enrolled: true` with `--json`. Every new native session must enroll. After compaction or a resume of the same native session ID, you need not enroll again.
 
 ## Relay from your own machine
 
