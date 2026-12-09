@@ -380,8 +380,8 @@ func TestSchtasksPreservesScoopCurrentPath(t *testing.T) {
 	}
 }
 
-// The PowerShell note appears only when install took the service for the
-// task's without the task state, not on a first install.
+// The PowerShell note appears only when install guesses, without the task
+// state, that the running service is the task's; not on a first install.
 func TestSchtasksNoteOnlyWhenTheStateIsGuessed(t *testing.T) {
 	f, _, state := schtasksSetup(t)
 	f.blocked = true

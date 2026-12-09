@@ -32,7 +32,7 @@ func TestUpdateRestartsManagedServices(t *testing.T) {
 				var content string
 				switch manager {
 				case "darwin":
-					content, _ = renderPlist(launchdLabel(unit), binary, state, "/log")
+					content, _ = renderPlist(stack.LaunchdLabel(unit), binary, state, "/log")
 				case "windows":
 					content, _ = renderTask("test", binary, state)
 				default:

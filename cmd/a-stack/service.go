@@ -255,7 +255,7 @@ func serviceCommand(command, state string, machine bool, stdout io.Writer, shari
 	var file string
 	switch serviceOS {
 	case "darwin":
-		unit, file = launchdLabel(unit), launchdFile(unit, home)
+		unit, file = stack.LaunchdLabel(unit), launchdFile(unit, home)
 	case "windows": // a task has no file of its own
 	default:
 		if file, err = unitFile(unit, home); err != nil {
@@ -580,7 +580,7 @@ func serviceProgram() (binary, state string, running bool) {
 
 	switch serviceOS {
 	case "darwin":
-		return launchdProgram(launchdLabel(unit))
+		return launchdProgram(stack.LaunchdLabel(unit))
 	case "windows":
 		content, ok := queryTask(unit)
 		binary, state, _ = taskCommand(content)

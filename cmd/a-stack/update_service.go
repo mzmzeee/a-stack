@@ -18,7 +18,7 @@ var (
 // restartCommand is how to restart the service of unit by hand.
 func restartCommand(unit string) string {
 	if serviceOS == "darwin" {
-		unit = launchdLabel(unit)
+		unit = stack.LaunchdLabel(unit)
 	}
 
 	return stack.ServiceCommandFor(serviceOS, unit, "restart")
@@ -29,7 +29,7 @@ func restartService(unit string) error {
 	var err error
 	switch serviceOS {
 	case "darwin":
-		out, err = launchctl("kickstart", "-k", launchdDomain()+"/"+launchdLabel(unit))
+		out, err = launchctl("kickstart", "-k", launchdDomain()+"/"+stack.LaunchdLabel(unit))
 	case "windows":
 		out, err = schtasks("/End", "/TN", unit)
 		if err == nil {
