@@ -420,12 +420,12 @@ func sharingCommand(ctx context.Context, command string, args []string, state, c
 	}
 
 	if err = migrateShareHooks(journal.Agents, journal.Source, journal.Destination); err != nil {
-		message := "transfer activated; rerun this command to finish hook migration"
+		const message = "transfer activated; rerun this command to finish hook migration: "
 		if e, ok := err.(*stack.Error); ok {
-			message += ": " + e.Message
+			return &stack.Error{Code: e.Code, Message: message + e.Message, Retryable: e.Retryable}
 		}
 
-		return &stack.Error{Code: "storage_unavailable", Message: message, Retryable: true}
+		return &stack.Error{Code: "storage_unavailable", Message: message + err.Error(), Retryable: true}
 	}
 
 	if command == "session share" {

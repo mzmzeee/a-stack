@@ -118,7 +118,10 @@ func TestShareHookMigrationFailureAsksForARerun(t *testing.T) {
 	})
 
 	var out, stderr bytes.Buffer
-	if run(args, &out, &stderr) == 0 || !strings.Contains(stderr.String(), "transfer activated; rerun this command to finish hook migration") {
-		t.Fatal("no rerun guidance:", stderr.String())
+
+	var failure struct{ Error struct{ Message string } }
+	const rerun = "transfer activated; rerun this command to finish hook migration: "
+	if run(args, &out, &stderr) == 0 || json.Unmarshal(stderr.Bytes(), &failure) != nil || !strings.HasPrefix(failure.Error.Message, rerun) || len(failure.Error.Message) == len(rerun) {
+		t.Fatal("no rerun guidance with its cause:", stderr.String())
 	}
 }
