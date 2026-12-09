@@ -216,6 +216,48 @@ func TestPrivateReadSkipsLinks(t *testing.T) {
 }
 
 // Existing directories must be checked without silently changing their ACL.
+// setTestACL replaces the access list of path with the SDDL text.
+func setTestACL(t *testing.T, path, text string) {
+	t.Helper()
+
+	sddl, _ := syscall.UTF16PtrFromString(text)
+	var descriptor uintptr
+	if r, _, e := procConvertStringSD.Call(uintptr(unsafe.Pointer(sddl)), 1, uintptr(unsafe.Pointer(&descriptor)), 0); r == 0 {
+		t.Fatal(e)
+	}
+
+	defer syscall.LocalFree(syscall.Handle(descriptor))
+
+	p, _ := syscall.UTF16PtrFromString(path)
+	if r, _, e := advapi32.NewProc("SetFileSecurityW").Call(uintptr(unsafe.Pointer(p)), 0x80000004, descriptor); r == 0 {
+		t.Fatal(e)
+	}
+}
+
+// TestSharedStateFilesGetThePrivacyError: an open of the database, the lock
+// file or a credential with a shared access list names the access list, not
+// a storage failure or a missing file.
+func TestSharedStateFilesGetThePrivacyError(t *testing.T) {
+	dir := privateTestDir(t)
+	for _, name := range []string{"state.db", "service.lock", "operator.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		setTestACL(t, filepath.Join(dir, name), "D:P(A;;FA;;;WD)")
+	}
+
+	_, dbErr := ensureDatabaseFile(dir)
+	_, lockErr := lockFile(filepath.Join(dir, "service.lock"))
+	_, readErr := privateRead(filepath.Join(dir, "operator.json"))
+
+	for _, err := range []error{dbErr, lockErr, readErr} {
+		if err == nil || !strings.Contains(err.Error(), "only to this user, SYSTEM and Administrators") {
+			t.Fatal("want the privacy error, got", err)
+		}
+	}
+}
+
 func TestRejectSharedWindowsPaths(t *testing.T) {
 	dir := privateTestDir(t)
 	file := filepath.Join(dir, "credential.json")
@@ -223,29 +265,13 @@ func TestRejectSharedWindowsPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	setACL := func(path, text string) {
-		t.Helper()
-
-		sddl, _ := syscall.UTF16PtrFromString(text)
-		var descriptor uintptr
-		if r, _, e := procConvertStringSD.Call(uintptr(unsafe.Pointer(sddl)), 1, uintptr(unsafe.Pointer(&descriptor)), 0); r == 0 {
-			t.Fatal(e)
-		}
-
-		defer syscall.LocalFree(syscall.Handle(descriptor))
-
-		p, _ := syscall.UTF16PtrFromString(path)
-		if r, _, e := advapi32.NewProc("SetFileSecurityW").Call(uintptr(unsafe.Pointer(p)), 0x80000004, descriptor); r == 0 {
-			t.Fatal(e)
-		}
-	}
-	setACL(file, "D:P(A;;FA;;;WD)")
+	setTestACL(t, file, "D:P(A;;FA;;;WD)")
 
 	if _, err := privateRead(file); err == nil {
 		t.Fatal("read a shared credential")
 	}
 
-	setACL(dir, "D:P(A;OICI;FA;;;WD)")
+	setTestACL(t, dir, "D:P(A;OICI;FA;;;WD)")
 
 	if err := MkdirPrivate(dir); err == nil {
 		t.Fatal("accepted a shared existing folder")
@@ -255,7 +281,7 @@ func TestRejectSharedWindowsPaths(t *testing.T) {
 		t.Fatal("accepted a shared credential/backup directory")
 	}
 
-	setACL(dir, privateSDDL(currentSID(t)))
+	setTestACL(t, dir, privateSDDL(currentSID(t)))
 
 	if err := checkPrivateDirectory(dir); err != nil {
 		t.Fatal(err)
