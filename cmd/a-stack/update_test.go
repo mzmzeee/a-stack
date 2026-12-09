@@ -326,6 +326,7 @@ func TestUpdateRefusesAPackageManagerInstall(t *testing.T) {
 
 	for _, current := range []string{"v0.1.0", "v0.2.0"} { // also when it is the latest
 		version = current
+
 		if out, _ := runUpdate(t, 0, "--check", "--json"); !strings.Contains(out, `"update_advice":"`+advice+`"`) {
 			t.Fatalf("check json %q", out)
 		}
