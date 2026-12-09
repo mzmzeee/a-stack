@@ -293,9 +293,9 @@ func lockState(path string) (*stateLock, error) {
 // gives it its own exit code so that systemd does not restart in a loop.
 var ErrStateOwned = failure("conflict", "another a-stack serve is already running for this state directory; stop it (Ctrl-C in its terminal, or "+ServiceCommand("stop")+") or use it")
 
-// LaunchdLabel names the launchd agent that a-stack service install writes
-// on macOS.
-const LaunchdLabel = "dev.a-stack"
+// LaunchdLabel names the launchd agent of unit (a-stack by default) that
+// a-stack service install writes on macOS.
+func LaunchdLabel(unit string) string { return "dev." + unit }
 
 // ServiceCommand is the shell command that does verb (start, stop or
 // restart) to the service that a-stack service install set up: the systemd
@@ -315,7 +315,7 @@ func ServiceCommand(verb string) string {
 
 		return ServiceCommandFor("windows", name, verb)
 	case "darwin":
-		return ServiceCommandFor("darwin", LaunchdLabel, verb)
+		return ServiceCommandFor("darwin", LaunchdLabel("a-stack"), verb)
 	}
 
 	return ServiceCommandFor(runtime.GOOS, "a-stack", verb)

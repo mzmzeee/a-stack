@@ -18,9 +18,8 @@ import (
 // systemd, it cannot skip exit codes 3 and 4, so it tries again every 10
 // seconds until the cause is gone.
 
-// launchdLabel is the label of the agent for unit, dev.a-stack by default
-// (stack.LaunchdLabel).
-func launchdLabel(unit string) string { return "dev." + unit }
+// launchdLabel is the label of the agent for unit, dev.a-stack by default.
+var launchdLabel = stack.LaunchdLabel
 
 func launchdFile(unit, home string) string {
 	return filepath.Join(home, "Library", "LaunchAgents", launchdLabel(unit)+".plist")

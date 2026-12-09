@@ -379,3 +379,23 @@ func TestSchtasksPreservesScoopCurrentPath(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+// The PowerShell note appears only when install took the service for the
+// task's without the task state, not on a first install.
+func TestSchtasksNoteOnlyWhenTheStateIsGuessed(t *testing.T) {
+	f, _, state := schtasksSetup(t)
+	f.blocked = true
+	f.replies["/Run /TN a-stack-S-1-5-21-1234"] = func() (string, error) {
+		startTestService(t, state)
+		return "", nil
+	}
+
+	if out, _ := runService(t, 0, "install", "--state-dir", state); !strings.Contains(out, "Created the Task Scheduler task") || strings.Contains(out, "Cannot read the task state") {
+		t.Fatal(out)
+	}
+
+	// xs:boolean writes false as false or 0, with optional spaces.
+	if _, _, enabled := taskCommand(`<Task><Settings><Enabled> 0 </Enabled></Settings></Task>`); enabled {
+		t.Fatal("Enabled 0 reads as enabled")
+	}
+}

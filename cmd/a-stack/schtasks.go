@@ -262,7 +262,9 @@ func taskCommand(content string) (binary, state string, enabled bool) {
 		state = unquoteWindowsArg(rest)
 	}
 
-	return binary, state, task.Enabled != "false"
+	v := strings.TrimSpace(task.Enabled) // xs:boolean also allows 0
+
+	return binary, state, v != "false" && v != "0"
 }
 
 // queryTask returns the task's XML, or ok false when there is no task.
@@ -328,8 +330,9 @@ func schtasksInstall(name, state, log string, data map[string]any) ([]string, er
 		// service stop disables the task, so a disabled task runs nothing.
 		_, _, enabled := taskCommand(old)
 		_, _, healthErr := health(state)
-		running = installed && enabled && healthErr == nil
-		notes = []string{"Cannot read the task state with PowerShell; if a-stack serve runs in a terminal, stop it with Ctrl-C."}
+		if running = installed && enabled && healthErr == nil; running {
+			notes = []string{"Cannot read the task state with PowerShell; if a-stack serve runs in a terminal, stop it with Ctrl-C."}
+		}
 	}
 
 	return installService(managedService{
