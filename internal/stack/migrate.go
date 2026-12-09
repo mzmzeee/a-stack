@@ -58,7 +58,12 @@ func (s *Store) backupBeforeMigration(ctx context.Context, version int) (string,
 	}
 
 	base := s.path + ".pre-v" + strconv.Itoa(version)
-	name := ""
+
+	var (
+		name    string
+		lookErr error // the last error other than a missing name
+	)
+
 	for n := 1; n <= 100; n++ {
 		next := base
 		if n > 1 {
@@ -76,11 +81,18 @@ func (s *Store) backupBeforeMigration(ctx context.Context, version int) (string,
 			}
 
 			return next, nil
+		} else if err != nil {
+			lookErr = err
 		}
 	}
 
 	cannot := failure("storage_unavailable", fmt.Sprintf("cannot write %s.pre-v%d, the backup before the schema migration; check free space and permissions in the state directory", filepath.Base(s.path), version))
+	if name == "" && lookErr == nil {
+		return "", failure("storage_unavailable", fmt.Sprintf("%s.pre-v%d and 99 numbered copies exist already; move old copies out of the state directory and start a-stack again", filepath.Base(s.path), version))
+	}
+
 	if name == "" {
+		storageLog.write("", lookErr)
 		return "", cannot
 	}
 

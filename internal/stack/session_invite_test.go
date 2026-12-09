@@ -236,3 +236,30 @@ func TestMigration17MarksOnlyOwners(t *testing.T) {
 		t.Fatal("owner lost service-wide access", p, err)
 	}
 }
+
+// TestStartAddsOwnerWhenOnlySessionOperatorsRemain: a database whose only
+// Operator rows belong to Session Operators gets the local credential as its
+// owner again at start.
+func TestStartAddsOwnerWhenOnlySessionOperatorsRemain(t *testing.T) {
+	f := tasksFixture(t)
+	dir, path := f.service.lock.dir, f.service.Store.path
+	friend := opaqueID()
+	execTest(t, f.service.Store, "INSERT INTO capabilities(token_hash,kind,subject_id,session_id) VALUES(?,'operator',?,'')", tokenHash(friend), opaqueID())
+	execTest(t, f.service.Store, "INSERT INTO session_operators(token_hash,session_id,login) VALUES(?,?,?)", tokenHash(friend), f.sessions[0], "friend@example.com")
+
+	if err := f.service.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	execFile(t, path, "DELETE FROM capabilities WHERE owner=1;")
+
+	s, err := Start(ctx, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+
+	if p, err := authenticate(ctx, s.Store.db, f.operator.Token); err != nil || p.SessionID != "" {
+		t.Fatal("the local credential is not the owner", p, err)
+	}
+}

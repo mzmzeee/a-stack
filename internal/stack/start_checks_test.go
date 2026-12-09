@@ -401,3 +401,29 @@ func TestMigrationNeedsFreeSpace(t *testing.T) {
 		t.Fatal("schema 8 needs three times the database size")
 	}
 }
+
+// TestPreMigrationCopyLogsItsCause: when the copy before a migration cannot be
+// written, the storage log names the cause.
+func TestPreMigrationCopyLogsItsCause(t *testing.T) {
+	f := tasksFixture(t)
+	path := f.service.Store.path
+	if err := f.service.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	execFile(t, path, undoMigration17)
+
+	// A folder with a file in it cannot be removed or created over.
+	blocked := path + ".pre-v16.tmp"
+	if err := os.MkdirAll(filepath.Join(blocked, "keep"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	buf, _ := captureStorageLog(t)
+	_, err := openStore(ctx, path)
+	requireCode(t, err, "storage_unavailable")
+
+	if !strings.Contains(buf.String(), "backupBeforeMigration: *fs.PathError") {
+		t.Fatalf("log %q has no cause", buf.String())
+	}
+}
