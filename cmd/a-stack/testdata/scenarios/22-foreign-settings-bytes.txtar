@@ -16,5 +16,16 @@ stdout 'Each Agent must enroll'
 grep 'harness claude' $CLAUDE_CONFIG_DIR/settings.json
 grep '"matcher": "",\n\s*"hooks": \[\n\s*\{\n\s*"type": "command",\n\s*"command": "foreign"' $CLAUDE_CONFIG_DIR/settings.json
 
+# A hand-made group that holds an a-stack hook beside a foreign one keeps its
+# key order when refresh upgrades the hook and when uninstall removes it.
+mix-hook-group $CLAUDE_CONFIG_DIR/settings.json
+untag-hooks $CLAUDE_CONFIG_DIR/settings.json
+exec $BIN update --refresh
+stdout 'Each Agent must enroll'
+grep '"z": 1,\n\s*"hooks": \[\n\s*{\n\s*"type": "command",\n\s*"command": "foreign-mixed"\n\s*},\n\s*{\n\s*"command": "[^"]* --harness claude",\n\s*"timeout": 5,\n\s*"type": "command"\n\s*}\n\s*\],\n\s*"a": 2' $CLAUDE_CONFIG_DIR/settings.json
+exec $BIN hook uninstall --claude
+grep '"z": 1,\n\s*"hooks": \[\n\s*{\n\s*"type": "command",\n\s*"command": "foreign-mixed"\n\s*}\n\s*\],\n\s*"a": 2' $CLAUDE_CONFIG_DIR/settings.json
+! grep 'harness claude' $CLAUDE_CONFIG_DIR/settings.json
+
 -- foreign.json --
 {"env":{"Z":"1","A":"\u00e9 & x"},"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"foreign"}]}]}}

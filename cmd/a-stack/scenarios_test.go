@@ -429,6 +429,38 @@ func TestRegressionScenarios(t *testing.T) {
 					ts.Fatalf("write untagged settings")
 				}
 			},
+			// mix-hook-group FILE moves the first a-stack Stop hook in FILE into
+			// a hand-made group beside a foreign hook, with the keys z, hooks, a.
+			"mix-hook-group": func(ts *testscript.TestScript, neg bool, args []string) {
+				if neg || len(args) != 1 {
+					ts.Fatalf("mix-hook-group FILE")
+				}
+
+				file := ts.MkAbs(args[0])
+
+				var doc map[string]json.RawMessage
+
+				var events map[string][]json.RawMessage
+				if json.Unmarshal([]byte(ts.ReadFile(file)), &doc) != nil || json.Unmarshal(doc["hooks"], &events) != nil {
+					ts.Fatalf("invalid settings fixture")
+				}
+
+				for i, raw := range events["Stop"] {
+					var group struct{ Hooks []json.RawMessage }
+					if json.Unmarshal(raw, &group) == nil && len(group.Hooks) == 1 && bytes.Contains(group.Hooks[0], []byte(" hook ")) {
+						events["Stop"][i] = json.RawMessage(`{"z":1,"hooks":[{"type":"command","command":"foreign-mixed"},` + string(group.Hooks[0]) + `],"a":2}`)
+
+						break
+					}
+				}
+
+				doc["hooks"], _ = json.Marshal(events)
+
+				data, err := json.Marshal(doc)
+				if err != nil || os.WriteFile(file, data, 0o600) != nil {
+					ts.Fatalf("write mixed settings")
+				}
+			},
 			"legacy-hook": func(ts *testscript.TestScript, neg bool, args []string) {
 				if neg || len(args) != 0 {
 					ts.Fatalf("legacy-hook takes no arguments")
