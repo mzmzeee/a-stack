@@ -348,7 +348,8 @@ func marshalSettings(v any) (json.RawMessage, error) {
 }
 
 // setJSONKey returns the JSON object raw with the value of key replaced by
-// value. Every other member keeps its place and its bytes.
+// value. Every other member keeps its place, and every member keeps the bytes
+// of its name; the untouched values keep theirs too.
 func setJSONKey(raw json.RawMessage, key string, value json.RawMessage) (json.RawMessage, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
@@ -357,19 +358,21 @@ func setJSONKey(raw json.RawMessage, key string, value json.RawMessage) (json.Ra
 
 	out := []byte{'{'}
 	for decoder.More() {
+		start := decoder.InputOffset()
+
 		token, err := decoder.Token()
 		if err != nil {
 			return nil, err
 		}
 
-		name, _ := token.(string)
+		name := bytes.TrimLeft(raw[start:decoder.InputOffset()], " \t\r\n,")
 
 		var member json.RawMessage
 		if err = decoder.Decode(&member); err != nil {
 			return nil, err
 		}
 
-		if name == key {
+		if token == key {
 			member = value
 		}
 
@@ -377,8 +380,7 @@ func setJSONKey(raw json.RawMessage, key string, value json.RawMessage) (json.Ra
 			out = append(out, ',')
 		}
 
-		quoted, _ := marshalSettings(name)
-		out = append(append(append(out, quoted...), ':'), member...)
+		out = append(append(append(out, name...), ':'), member...)
 	}
 
 	return append(out, '}'), nil

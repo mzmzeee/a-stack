@@ -1439,3 +1439,11 @@ func TestHookSettingsKeepMixedGroupOrder(t *testing.T) {
 		t.Fatalf("uninstall kept the a-stack hook: %s", data)
 	}
 }
+
+// setJSONKey changes one value; member names keep their bytes, escapes too.
+func TestSetJSONKeyKeepsNames(t *testing.T) {
+	got, err := setJSONKey(json.RawMessage(`{"\u00e9": "\u00e9", "hooks": 1, "\u0068ooks": 2}`), "hooks", json.RawMessage(`3`))
+	if want := `{"\u00e9":"\u00e9","hooks":3,"\u0068ooks":3}`; err != nil || string(got) != want {
+		t.Fatalf("setJSONKey = %s, %v; want %s", got, err, want)
+	}
+}
