@@ -65,7 +65,8 @@ func TestOperatorAnswerResolvesQuestionAndMailsTheAssignees(t *testing.T) {
 		t.Fatalf("task after answer: %+v", task)
 	}
 
-	if a := task.AnsweredQuestion; a == nil || a.ID != question || a.Question != "GitHub or Google first?" || a.Answer != request.Answer || a.Note != "" || a.ResolverID != "" || a.ResolvedAt == "" {
+	answered := task.AnsweredQuestion
+	if a := answered; a == nil || a.ID != question || a.Question != "GitHub or Google first?" || a.Answer != request.Answer || a.Note != "" || a.ResolverID != "" || a.ResolvedAt == "" {
 		t.Fatalf("answered question: %+v", a)
 	}
 
@@ -83,7 +84,7 @@ func TestOperatorAnswerResolvesQuestionAndMailsTheAssignees(t *testing.T) {
 		}
 
 		m := page.Tasks[0].Messages[0]
-		if m.Priority != "urgent" || m.SenderKind != "operator" || m.SenderName != "Operator" || m.SenderID != "" || m.Body != request.Answer || len(m.MentionIDs) != 2 {
+		if m.Priority != "urgent" || m.SenderKind != "operator" || m.SenderName != "Operator" || m.SenderID != "" || m.Body != request.Answer || len(m.MentionIDs) != 2 || m.ReceivedAt != answered.ResolvedAt {
 			t.Fatalf("mail: %+v", m)
 		}
 	}

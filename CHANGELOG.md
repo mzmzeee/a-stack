@@ -18,7 +18,7 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 
 ### Fixed
 
-- `task status` keeps a reason that reads "Not started" when the Task moves to Working or Cancelled. Before, the first status change of a new Task dropped that reason and showed it as empty.
+- `task status` keeps a reason that reads "Not started" when the Task moves to Working or Cancelled. Before, the first status change of a new Task dropped that reason and showed it as empty. Tasks that hit the bug before this release keep the empty reason until their next status change.
 - Listing linked sessions retries only links that hit the shortened probe limit. On Windows, a full-length probe could time out a moment before the shared deadline and start a second round of probes against the offline links.
 - On Windows, Codex hook commands start with the PowerShell call operator `&`, so PowerShell runs them.
 - Hook commands read hook settings files of up to 64 MiB, so `hook status` and `hook enroll` read files over 1 MiB. A larger file is refused with an error that names it.

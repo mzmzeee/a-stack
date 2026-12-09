@@ -264,7 +264,7 @@ func ReadSession(ctx context.Context, tx *sql.Tx, p Principal, ref Context) (Ses
 		if member != 1 {
 			return s, failure("forbidden", "current Session registration required")
 		}
-	} else if p.Kind != OperatorCapability && p.Kind != BrowserCapability {
+	} else if !p.actsForOperator() {
 		return s, failure("forbidden", "Session read capability required")
 	}
 

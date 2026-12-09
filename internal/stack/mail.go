@@ -299,7 +299,7 @@ func (s *Store) SendMail(ctx context.Context, token string, r MailSendRequest) (
 func insertMail(ctx context.Context, tx *sql.Tx, p Principal, task, body, priority string, recipients []string, timestamp string) (id string, sequence int64, err error) {
 	kind, sender := "agent", any(p.SubjectID)
 	switch {
-	case p.operator():
+	case p.actsForOperator():
 		kind, sender = "operator", nil
 	case p.Kind != AgentCapability:
 		return "", 0, failure("forbidden", "only an Agent or the Operator sends Task mail")
