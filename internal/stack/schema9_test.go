@@ -71,7 +71,7 @@ func TestMigration9KeepsAgentMailAndAllowsOperatorMail(t *testing.T) {
 		t.Fatal("no copy before the migration:", err)
 	}
 
-	if !strings.Contains(s.Migrated, "from schema 8 to 16") {
+	if !strings.Contains(s.Migrated, "from schema 8 to 17") {
 		t.Fatal("migration line:", s.Migrated)
 	}
 

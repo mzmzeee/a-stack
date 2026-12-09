@@ -186,3 +186,52 @@ func TestSessionInvitationScope(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestOperatorWithoutOwnerMarkOrSessionIsRefused is a Session Operator's
+// credential that lost its session_operators row: it must not act as an owner.
+func TestOperatorWithoutOwnerMarkOrSessionIsRefused(t *testing.T) {
+	f := tasksFixture(t)
+	friend := opaqueID()
+	execTest(t, f.service.Store, "INSERT INTO capabilities(token_hash,kind,subject_id,session_id) VALUES(?,'operator',?,'')", tokenHash(friend), opaqueID())
+	execTest(t, f.service.Store, "INSERT INTO session_operators(token_hash,session_id,login) VALUES(?,?,?)", tokenHash(friend), f.sessions[0], "friend@example.com")
+
+	p, err := authenticate(ctx, f.service.Store.db, friend)
+	if err != nil || p.SessionID != f.sessions[0] {
+		t.Fatal("Session Operator lost its Session", p, err)
+	}
+
+	execTest(t, f.service.Store, "DELETE FROM session_operators WHERE token_hash=?", tokenHash(friend))
+	_, err = authenticate(ctx, f.service.Store.db, friend)
+	requireCode(t, err, "unauthorized")
+
+	if p, err = authenticate(ctx, f.service.Store.db, f.operator.Token); err != nil || p.SessionID != "" {
+		t.Fatal("owner lost service-wide access", p, err)
+	}
+}
+
+func TestMigration17MarksOnlyOwners(t *testing.T) {
+	f := tasksFixture(t)
+	friend := opaqueID()
+	execTest(t, f.service.Store, "INSERT INTO capabilities(token_hash,kind,subject_id,session_id) VALUES(?,'operator',?,'')", tokenHash(friend), opaqueID())
+	execTest(t, f.service.Store, "INSERT INTO session_operators(token_hash,session_id,login) VALUES(?,?,?)", tokenHash(friend), f.sessions[0], "friend@example.com")
+
+	path := f.service.Store.path
+	if err := f.service.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	execFile(t, path, undoMigration17)
+	s, err := openStore(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+
+	if countTest(t, s, "SELECT count(*) FROM capabilities WHERE owner=1") != 1 || countTest(t, s, "SELECT owner FROM capabilities WHERE token_hash='"+tokenHash(friend)+"'") != 0 {
+		t.Fatal("migration marked the wrong owners")
+	}
+
+	if p, err := authenticate(ctx, s.db, f.operator.Token); err != nil || p.SessionID != "" {
+		t.Fatal("owner lost service-wide access", p, err)
+	}
+}

@@ -213,9 +213,12 @@ func authenticate(ctx context.Context, q interface {
 		return p, failure("unauthorized", "valid bearer credential required")
 	}
 
+	// An Operator credential is service-wide only when it is marked as an
+	// owner's; one without that mark and without its Session has no access.
 	var expires int64
-	err := q.QueryRowContext(ctx, "SELECT c.kind,c.subject_id,coalesce(o.session_id,c.session_id),c.expires_at FROM capabilities c LEFT JOIN session_operators o ON o.token_hash=c.token_hash WHERE c.token_hash=?", tokenHash(token)).Scan(&p.Kind, &p.SubjectID, &p.SessionID, &expires)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && expires != 0 && expires <= clockNow().Unix() {
+	var unscoped bool
+	err := q.QueryRowContext(ctx, "SELECT c.kind,c.subject_id,coalesce(o.session_id,c.session_id),c.expires_at,c.kind='operator' AND c.owner=0 AND o.session_id IS NULL FROM capabilities c LEFT JOIN session_operators o ON o.token_hash=c.token_hash WHERE c.token_hash=?", tokenHash(token)).Scan(&p.Kind, &p.SubjectID, &p.SessionID, &expires, &unscoped)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (unscoped || expires != 0 && expires <= clockNow().Unix()) {
 		return p, failure("unauthorized", "valid bearer credential required")
 	}
 
@@ -252,7 +255,7 @@ func (s *Store) ensureOperator(ctx context.Context, dir string) error {
 	if count == 0 {
 		// File-first bootstrap is restartable after a crash; never rotate an
 		// established credential merely because a local file disappeared.
-		_, err = s.db.ExecContext(ctx, "INSERT INTO capabilities(token_hash,kind,subject_id,session_id) VALUES(?,'operator',?,'')", tokenHash(c.Token), opaqueID())
+		_, err = s.db.ExecContext(ctx, "INSERT INTO capabilities(token_hash,kind,subject_id,session_id,owner) VALUES(?,'operator',?,'',1)", tokenHash(c.Token), opaqueID())
 		if err != nil {
 			return storageError(err)
 		}

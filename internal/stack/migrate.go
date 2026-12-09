@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	schemaVersion = 16
+	schemaVersion = 17
 	applicationID = 0x4153544b
 	migration1    = `
 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -300,7 +300,7 @@ ALTER TABLE operation_receipts ADD COLUMN actor_name TEXT;
 
 // migrations holds the script that moves the schema from version v-1 to v at
 // index v; migrate makes version 1 itself.
-var migrations = [schemaVersion + 1]string{2: migration2, 3: migration3, 4: migration4, 5: migration5, 6: migration6, 7: migration7, 8: migration8, 9: migration9, 10: migration10, 11: migration11, 12: migration12, 13: migration13, 14: migration14, 15: migration15, 16: migration16}
+var migrations = [schemaVersion + 1]string{2: migration2, 3: migration3, 4: migration4, 5: migration5, 6: migration6, 7: migration7, 8: migration8, 9: migration9, 10: migration10, 11: migration11, 12: migration12, 13: migration13, 14: migration14, 15: migration15, 16: migration16, 17: migration17}
 
 // migrate runs every migration the database lacks in one transaction.
 // Schema 8 rebuilds tables that other tables reference, which SQLite allows

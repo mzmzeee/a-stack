@@ -31,7 +31,7 @@ func TestMigration15PreservesPopulatedRows(t *testing.T) {
 		t.Fatal("schema/FK check")
 	}
 
-	if !strings.Contains(s.Migrated, "from schema 14 to 16") {
+	if !strings.Contains(s.Migrated, "from schema 14 to 17") {
 		t.Fatal(s.Migrated)
 	}
 

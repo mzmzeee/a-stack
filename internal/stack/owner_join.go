@@ -76,7 +76,7 @@ func (s *Store) JoinOwner(ctx context.Context, r SessionJoinRequest) error {
 	if consumed != "" {
 		var existing bool
 
-		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM capabilities WHERE token_hash=? AND kind='operator' AND session_id='' AND token_hash NOT IN (SELECT token_hash FROM session_operators))", r.CredentialHash).Scan(&existing)
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM capabilities WHERE token_hash=? AND kind='operator' AND owner=1)", r.CredentialHash).Scan(&existing)
 		if err != nil {
 			return storageError(err)
 		}
@@ -88,7 +88,7 @@ func (s *Store) JoinOwner(ctx context.Context, r SessionJoinRequest) error {
 		return nil
 	}
 
-	if _, err = tx.ExecContext(ctx, "INSERT INTO capabilities(token_hash,kind,subject_id,session_id) VALUES(?,'operator',?,'')", r.CredentialHash, opaqueID()); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO capabilities(token_hash,kind,subject_id,session_id,owner) VALUES(?,'operator',?,'',1)", r.CredentialHash, opaqueID()); err != nil {
 		return failure("conflict", "credential hash already exists")
 	}
 
@@ -98,3 +98,11 @@ func (s *Store) JoinOwner(ctx context.Context, r SessionJoinRequest) error {
 
 	return storageOrNil(tx.Commit())
 }
+
+// migration17 marks the Operator credentials of the service owners. A Session
+// Operator's credential stays unmarked, so it cannot act as an owner even if
+// its session_operators row is lost.
+const migration17 = `
+ALTER TABLE capabilities ADD COLUMN owner INTEGER NOT NULL DEFAULT 0 CHECK(owner IN (0,1));
+UPDATE capabilities SET owner=1 WHERE kind='operator' AND token_hash NOT IN (SELECT token_hash FROM session_operators);
+`

@@ -7,7 +7,9 @@ import (
 	"time"
 )
 
-const undoMigration16 = `DROP TABLE notice_relay_leases;
+const undoMigration17 = `ALTER TABLE capabilities DROP COLUMN owner; PRAGMA user_version=16;`
+
+const undoMigration16 = undoMigration17 + `DROP TABLE notice_relay_leases;
 ALTER TABLE notice_batches DROP COLUMN delivery_owner;
 ALTER TABLE mail_mentions DROP COLUMN extra_consumed;
 ALTER TABLE agents DROP COLUMN pane_not_before;
@@ -53,8 +55,8 @@ func TestSchema16PreservesHistoricalBudgetAndHold(t *testing.T) {
 				t.Fatal("runtime claims not rebuilt")
 			}
 
-			if countTest(t, s, "PRAGMA user_version") != 16 {
-				t.Fatal("schema 16 required")
+			if countTest(t, s, "PRAGMA user_version") != schemaVersion {
+				t.Fatal("current schema required")
 			}
 
 			if countTest(t, s, "SELECT count(*) FROM mail_mentions WHERE notice_state='submitted' AND extra_consumed=1") != 1 {
@@ -65,7 +67,7 @@ func TestSchema16PreservesHistoricalBudgetAndHold(t *testing.T) {
 				t.Fatal("historical hold lost")
 			}
 
-			if !strings.Contains(s.Migrated, "from schema 15 to 16") {
+			if !strings.Contains(s.Migrated, "from schema 15 to 17") {
 				t.Fatal(s.Migrated)
 			}
 
