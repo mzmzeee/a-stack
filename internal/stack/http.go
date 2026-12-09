@@ -105,7 +105,7 @@ type Service struct {
 	closeDone     chan struct{}
 	closeErr      error
 	connMu        sync.Mutex
-	fresh         map[net.Conn]struct{} // accepted, no request read yet
+	fresh         map[*readConn]struct{} // accepted, no request read yet
 	draining      bool
 	notifier      *notifier
 	receiptCancel context.CancelFunc
@@ -230,8 +230,9 @@ func Start(ctx context.Context, dir, address string) (*Service, error) {
 	// The stdlib server's error log can include attacker-provided bytes for bad
 	// requests. Discard it; startup/serve failures use bounded structured errors.
 	s.server = &http.Server{Handler: http.HandlerFunc(s.dispatch), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0), ConnState: s.connState}
-	s.fresh = map[net.Conn]struct{}{}
+	s.fresh = map[*readConn]struct{}{}
 	s.server.RegisterOnShutdown(s.closeFresh)
+
 	if err = writePrivate(filepath.Join(lock.dir, "service.json"), s.Discovery, true); err != nil {
 		return nil, err
 	}
@@ -244,7 +245,7 @@ func Start(ctx context.Context, dir, address string) (*Service, error) {
 }
 
 func (s *Service) Serve() error {
-	err := s.server.Serve(s.listener)
+	err := s.server.Serve(readListener{s.listener})
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -290,20 +291,26 @@ func (s *Service) Close(ctx context.Context) error {
 	return s.closeErr
 }
 
-// connState tracks connections that have sent no request yet. Shutdown waits
-// 5 s before it counts one as idle, so closeFresh closes them instead; one
-// that arrives during shutdown is closed at once.
+// connState tracks connections whose client has sent nothing yet. Shutdown
+// waits 5 s before it counts one as idle, so closeFresh closes them instead,
+// and one accepted during shutdown is closed at once. A connection with part
+// of a request still gets the header timeout.
 func (s *Service) connState(c net.Conn, state http.ConnState) {
+	fresh, ok := c.(*readConn)
+	if !ok {
+		return
+	}
+
 	s.connMu.Lock()
 	defer s.connMu.Unlock()
 
 	switch {
 	case state == http.StateNew && s.draining:
-		c.Close()
+		fresh.Close()
 	case state == http.StateNew:
-		s.fresh[c] = struct{}{}
+		s.fresh[fresh] = struct{}{}
 	default:
-		delete(s.fresh, c)
+		delete(s.fresh, fresh)
 	}
 }
 
@@ -312,9 +319,38 @@ func (s *Service) closeFresh() {
 	defer s.connMu.Unlock()
 
 	s.draining = true
+
 	for c := range s.fresh {
-		c.Close()
+		if !c.read.Load() {
+			c.Close()
+		}
 	}
+}
+
+// readConn records whether its client has sent a byte.
+type readConn struct {
+	net.Conn
+	read atomic.Bool
+}
+
+func (c *readConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if n > 0 {
+		c.read.Store(true)
+	}
+
+	return n, err
+}
+
+type readListener struct{ net.Listener }
+
+func (l readListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+
+	return &readConn{Conn: c}, nil
 }
 
 // Cleanup outlives a caller's deadline: a driver may still checkpoint the WAL.
