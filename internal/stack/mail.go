@@ -296,18 +296,21 @@ func (s *Store) SendMail(ctx context.Context, token string, r MailSendRequest) (
 // insertMail appends one message to the Task's mail at the next sequence and
 // mentions each recipient. The sender is p: an Agent, or the Operator for a
 // view or Operator credential. Mail sequences are 1..n per Task; see taskColumns.
-func insertMail(ctx context.Context, tx *sql.Tx, p Principal, task, body, priority string, recipients []string) (id string, sequence int64, err error) {
+func insertMail(ctx context.Context, tx *sql.Tx, p Principal, task, body, priority string, recipients []string, timestamp string) (id string, sequence int64, err error) {
+	kind, sender := "agent", any(p.SubjectID)
+	switch {
+	case p.operator():
+		kind, sender = "operator", nil
+	case p.Kind != AgentCapability:
+		return "", 0, failure("forbidden", "only an Agent or the Operator sends Task mail")
+	}
+
 	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(sequence),0)+1 FROM mail_messages WHERE task_id=?", task).Scan(&sequence); err != nil {
 		return "", 0, err
 	}
 
-	kind, sender := "agent", any(p.SubjectID)
-	if p.Kind != AgentCapability {
-		kind, sender = "operator", nil
-	}
-
 	login, name := operatorActor(ctx, p)
-	id, timestamp := opaqueID(), now()
+	id = opaqueID()
 
 	_, err = tx.ExecContext(ctx, "INSERT INTO mail_messages(id,task_id,sequence,sender_kind,sender_id,received_at,body,actor_login,actor_name,priority) VALUES(?,?,?,?,?,?,?,?,?,?)", id, task, sequence, kind, sender, timestamp, body, login, name, priority)
 	if err != nil {
@@ -342,7 +345,7 @@ func appendMailTx(ctx context.Context, tx *sql.Tx, p Principal, r MailSendReques
 		return Receipt{}, err
 	}
 
-	id, sequence, err := insertMail(ctx, tx, p, r.TaskID, r.Body, r.Priority, recipients)
+	id, sequence, err := insertMail(ctx, tx, p, r.TaskID, r.Body, r.Priority, recipients, now())
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -407,7 +410,7 @@ func readMailMessage(ctx context.Context, tx *sql.Tx, task string, sequence int6
 	}
 
 	rows.Close()
-	message.Acks, _, err = readMailAcks(ctx, tx, "WHERE k.task_id=? AND k.message_id=?", task, message.ID)
+	message.Acks, _, err = readMailAcks(ctx, tx, messageAcks, task, message.ID)
 
 	return message, err
 }

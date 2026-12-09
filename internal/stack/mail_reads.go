@@ -166,7 +166,7 @@ func (s *Store) ReadMail(ctx context.Context, token string, r MailReadRequest) (
 		return empty, err
 	}
 
-	pending, moreAcks, err := readMailAcks(ctx, tx, "WHERE k.task_id=?"+pendingAckFilter, r.TaskID)
+	pending, moreAcks, err := readMailAcks(ctx, tx, taskPendingAcks, r.TaskID)
 	if err != nil {
 		return empty, publicError(err)
 	}
@@ -300,7 +300,7 @@ func (s *Store) CheckMail(ctx context.Context, token string, r MailCheckRequest)
 		return empty, err
 	}
 
-	result.PendingAcks, result.MoreAcks, err = readMailAcks(ctx, tx, "JOIN task_assignees x ON x.task_id=k.task_id AND x.agent_id=k.recipient_id WHERE x.session_id=? AND k.recipient_id=?"+pendingAckFilter, r.SessionID, p.SubjectID)
+	result.PendingAcks, result.MoreAcks, err = readMailAcks(ctx, tx, ownPendingAcks, r.SessionID, p.SubjectID)
 	if err != nil {
 		return empty, publicError(err)
 	}

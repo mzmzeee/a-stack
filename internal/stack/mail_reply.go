@@ -19,10 +19,10 @@ type MailReplyResult struct {
 	Audience  string `json:"audience"`
 }
 
-// resolveMessage finds a message in the caller's fixed Session, including on
-// retry, and returns its Task, which the caller must be assigned to, and its
-// sender. A non-empty task must name that Task.
-func resolveMessage(ctx context.Context, tx *sql.Tx, p Principal, ref Context, messageID, task string) (Task, string, error) {
+// resolveMessage finds a message in the caller's fixed Session, also on retry.
+// It returns the message's Task and its sender. The caller must be assigned to
+// that Task. A non-empty wantTask must be that Task's ID.
+func resolveMessage(ctx context.Context, tx *sql.Tx, p Principal, ref Context, messageID, wantTask string) (Task, string, error) {
 	var taskID, sender string
 
 	err := tx.QueryRowContext(ctx, `SELECT m.task_id, COALESCE(m.sender_id,'') FROM mail_messages m JOIN tasks t ON t.id=m.task_id WHERE m.id=? AND t.session_id=?`, messageID, ref.SessionID).Scan(&taskID, &sender)
@@ -34,16 +34,16 @@ func resolveMessage(ctx context.Context, tx *sql.Tx, p Principal, ref Context, m
 		return Task{}, "", err
 	}
 
-	t, err := ReadAssignedTask(ctx, tx, p, ref, taskID)
+	task, err := ReadAssignedTask(ctx, tx, p, ref, taskID)
 	if err != nil {
 		return Task{}, "", err
 	}
 
-	if task != "" && task != taskID {
+	if wantTask != "" && wantTask != taskID {
 		return Task{}, "", failure("invalid_input", "--task conflicts with the original message's Task")
 	}
 
-	return t, sender, nil
+	return task, sender, nil
 }
 
 func (s *Store) ReplyMail(ctx context.Context, token string, r MailReplyRequest) (MailReplyResult, error) {

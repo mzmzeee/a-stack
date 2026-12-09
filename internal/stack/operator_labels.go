@@ -2,9 +2,15 @@ package stack
 
 import "context"
 
+// operator is true for an Operator credential and for a browser view token,
+// which acts for the Operator.
+func (p Principal) operator() bool {
+	return p.Kind == OperatorCapability || p.Kind == BrowserCapability
+}
+
 // Only Operator actions use transport attribution; an Agent keeps its identity.
 func operatorActor(ctx context.Context, p Principal) (any, any) {
-	if p.Kind != OperatorCapability && p.Kind != BrowserCapability {
+	if !p.operator() {
 		return nil, nil
 	}
 

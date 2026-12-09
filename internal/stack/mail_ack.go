@@ -142,11 +142,19 @@ func (s *Store) AckMail(ctx context.Context, token string, r MailAckRequest) (Re
 	})
 }
 
-// pendingAckFilter selects the acknowledgements that are still owed.
-const pendingAckFilter = " AND k.acked_at='' AND k.withdrawn_at=''"
+// Filters for readMailAcks, on mail_acks k joined with agents a.
+const (
+	// taskPendingAcks takes a Task ID: the acknowledgements still owed on it.
+	taskPendingAcks = "WHERE k.task_id=? AND k.acked_at='' AND k.withdrawn_at=''"
+	// messageAcks takes a Task ID and a message ID: every acknowledgement of the message.
+	messageAcks = "WHERE k.task_id=? AND k.message_id=?"
+	// ownPendingAcks takes a Session ID and an Agent ID: what the Agent still
+	// owes on Tasks it is assigned to now.
+	ownPendingAcks = "JOIN task_assignees x ON x.task_id=k.task_id AND x.agent_id=k.recipient_id WHERE x.session_id=? AND k.recipient_id=? AND k.acked_at='' AND k.withdrawn_at=''"
+)
 
-// readMailAcks reads at most 500 acknowledgements; filter follows the join of
-// mail_acks k and agents a. more is true when there are others.
+// readMailAcks reads at most 500 acknowledgements that match filter, one of
+// the filters above. more is true when there are others.
 // The recipient ID is the authenticated actor; no caller-supplied attribution is accepted.
 func readMailAcks(ctx context.Context, tx *sql.Tx, filter string, args ...any) (acks []MailAck, more bool, err error) {
 	rows, err := tx.QueryContext(ctx, "SELECT k.message_id,k.task_id,k.recipient_id,a.name,k.due_at,k.acked_at,k.withdrawn_at FROM mail_acks k JOIN agents a ON a.id=k.recipient_id "+filter+" ORDER BY k.message_id,k.recipient_id LIMIT 501", args...)

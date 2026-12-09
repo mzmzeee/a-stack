@@ -71,7 +71,7 @@ func scanQuestion(row *sql.Row) (*Question, error) {
 // mentions every current assignee, so each gets the normal notice.
 func (s *Store) AnswerQuestion(ctx context.Context, token string, r AnswerRequest) (Receipt, error) {
 	return s.Mutate(ctx, token, operation(r.OperationID, "task.answer", r.SessionID, r), replayTask(false), func(ctx context.Context, tx *sql.Tx, p Principal) (Receipt, error) {
-		if p.Kind != OperatorCapability && p.Kind != BrowserCapability {
+		if !p.operator() {
 			return Receipt{}, failure("forbidden", "only the Operator answers a Needs you question")
 		}
 
@@ -133,7 +133,7 @@ func (s *Store) AnswerQuestion(ctx context.Context, token string, r AnswerReques
 			return Receipt{}, err
 		}
 
-		id, _, err := insertMail(ctx, tx, p, task.ID, r.Answer, "urgent", assignees)
+		id, _, err := insertMail(ctx, tx, p, task.ID, r.Answer, "urgent", assignees, timestamp)
 		if err != nil {
 			return Receipt{}, err
 		}
