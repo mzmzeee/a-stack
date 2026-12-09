@@ -177,6 +177,17 @@ func TestHelpPerCommandFollowsAcceptedFlags(t *testing.T) {
 	checkWidth(t, "help task", group)
 }
 
+// relay reads its credentials, state and remotes from its config file, so it
+// refuses the flags that would name them.
+func TestRelayRefusesFlagsItIgnores(t *testing.T) {
+	for _, flag := range [][]string{{"--state-dir", "/x"}, {"--as", "agent"}, {"--credential-file", "/x/agent.json"}, {"--remote", "prod"}} {
+		var out, errout bytes.Buffer
+		if code := run(append([]string{"relay", "--config", "/x/relay.json"}, flag...), &out, &errout); code != 2 || !strings.Contains(errout.String(), flag[0]) {
+			t.Fatalf("relay %s: exit %d, stderr %s", flag[0], code, errout.String())
+		}
+	}
+}
+
 func TestHelpJSONStaysCompatible(t *testing.T) {
 	var help struct {
 		Data struct {

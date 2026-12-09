@@ -259,6 +259,14 @@ const (
 	pickCancel
 )
 
+// pickerEnter hides the cursor and turns off autowrap while the picker draws:
+// a row of wide characters is clipped, not wrapped, so the redraw moves up
+// exactly the lines it drew. pickerLeave undoes both.
+const (
+	pickerEnter = "\x1b[?25l\x1b[?7l"
+	pickerLeave = "\x1b[?25h\x1b[?7h"
+)
+
 func newPicker(rows []sessionRow) *picker {
 	p := &picker{rows: rows, all: true}
 	for _, r := range rows {
