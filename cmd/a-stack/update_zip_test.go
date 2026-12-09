@@ -80,8 +80,8 @@ func TestPackageUpdate(t *testing.T) {
 		"/home/me/.local/bin/a-stack":                                                               "",
 		"/opt/homebrew/Cellar/a-stack/0.1.9/bin/a-stack":                                            "brew upgrade a-stack",
 		"/home/linuxbrew/.linuxbrew/Cellar/a-stack/0.1.9/bin/a-stack":                               "brew upgrade a-stack",
-		"/usr/bin/a-stack":             "your system package manager, or the install script again",
-		"/usr/lib/a-stack-bin/a-stack": "your system package manager, or the install script again",
+		"/usr/bin/a-stack":             "your system package manager, or the install script with A_STACK_INSTALL_DIR=/usr/bin",
+		"/usr/lib/a-stack-bin/a-stack": "your system package manager, or the install script with A_STACK_INSTALL_DIR=/usr/lib/a-stack-bin",
 		"/usr/local/bin/a-stack":       "",
 	} {
 		if got := packageUpdate(exe); got != want {

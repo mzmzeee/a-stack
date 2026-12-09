@@ -35,7 +35,7 @@ git commit -m "Update to X.Y.Z"
 git push
 ```
 
-The first push creates the package. namcap warns that the binary lacks PIE and full RELRO, because the release binary is static; that is expected. Users then install it with an AUR helper, such as `yay -S a-stack-bin`. The package puts the binary in `/usr/bin/a-stack` and the systemd user unit in `/usr/lib/systemd/user/a-stack.service`, with `ExecStart` changed to `/usr/bin/a-stack`, so users start it with `systemctl --user enable --now a-stack`. `a-stack update` refuses to replace `/usr/bin/a-stack` and names the system package manager. Users update with their package manager, then run `a-stack update --refresh`.
+The first push creates the package. namcap warns that the binary lacks PIE and full RELRO, because the release binary is static; that is expected. Users then install it with an AUR helper, such as `yay -S a-stack-bin`. The package puts the binary in `/usr/bin/a-stack` and the systemd user unit in `/usr/lib/systemd/user/a-stack.service`, with `ExecStart` changed to `/usr/bin/a-stack`, so users start it with `systemctl --user enable --now a-stack`. `a-stack update` refuses to replace `/usr/bin/a-stack` and names the system package manager, or the install script with `A_STACK_INSTALL_DIR=/usr/bin`. Users update with their package manager, then run `a-stack update --refresh`.
 
 ## Publish the Homebrew tap
 
@@ -53,7 +53,7 @@ git commit -m "a-stack X.Y.Z"
 git push
 ```
 
-Users then run `brew install mzmzeee/tap/a-stack`. The formula covers Linux and macOS (13 or later) on amd64 and arm64. It installs only the binary; for the service, users run `a-stack service install` (see [Start a-stack automatically](../docs/install.md#start-a-stack-automatically)). The service then runs the binary by its real path in the Homebrew Cellar, which changes with each version, so users run `a-stack service install` again after `brew upgrade`. Users update with `brew upgrade`, not `a-stack update`.
+Users then run `brew install mzmzeee/tap/a-stack`. The formula covers Linux and macOS (13 or later) on amd64 and arm64. It installs only the binary; for the service, users run `a-stack service install` (see [Start a-stack automatically](../docs/install.md#start-a-stack-automatically)). The service then runs the binary by its real path in the Homebrew Cellar, which changes with each version, so users run `a-stack service install` again after `brew upgrade`. Users update with `brew upgrade`, not `a-stack update`, then run `a-stack update --refresh`.
 
 ## Publish the Scoop bucket
 

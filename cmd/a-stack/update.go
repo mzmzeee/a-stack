@@ -105,10 +105,20 @@ func packageUpdate(exe string) string {
 	case strings.Contains(p, `\cellar\a-stack\`):
 		return "brew upgrade a-stack"
 	case strings.HasPrefix(p, `\usr\bin\`), strings.HasPrefix(p, `\usr\lib\`):
-		return "your system package manager, or the install script again"
+		return "your system package manager, or the install script with A_STACK_INSTALL_DIR=" + path.Dir(filepath.ToSlash(exe))
 	}
 
 	return ""
+}
+
+// updateAdvice is the full update of an a-stack that manager installed.
+func updateAdvice(manager string) string {
+	if strings.HasPrefix(manager, "brew ") {
+		// The service runs the versioned Cellar path, which brew upgrade removes.
+		manager += ", then a-stack service install if you use the service"
+	}
+
+	return manager + ", then a-stack update --refresh"
 }
 
 func updateFailed(message string) error {
@@ -472,16 +482,16 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 		return err
 	}
 
-	exe, err := executable()
-	resolved, manager := "", ""
-	if err == nil {
-		resolved, err = stack.ResolvePath(exe)
+	exe, exeErr := executable()
+	resolved, managed, advice := "", "", ""
+	if exeErr == nil {
+		resolved, exeErr = stack.ResolvePath(exe)
 	}
 
 	// Homebrew links bin/a-stack into its Cellar, so check both paths.
-	if err == nil {
-		if manager = packageUpdate(exe); manager == "" {
-			manager = packageUpdate(resolved)
+	for _, path := range []string{exe, resolved} {
+		if manager := packageUpdate(path); exeErr == nil && manager != "" && advice == "" {
+			managed, advice = path, updateAdvice(manager)
 		}
 	}
 
@@ -492,35 +502,39 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 		}
 
 		available := latest != current && !newer(current, latest)
+
+		data := map[string]any{"version": current, "latest": latest, "update_available": available}
 		line := "a-stack " + current + " is the latest version"
 		if available {
 			line = "a-stack " + latest + " is available; you have " + current + ". Run a-stack update to install it."
-			if manager != "" {
-				line = "a-stack " + latest + " is available; you have " + current + ". Update it with " + manager + "."
+			if advice != "" {
+				line = strings.Replace(line, "Run a-stack update to install it", "Update it with "+advice, 1)
+				data["update_command"] = advice
 			}
 		} else if latest != current {
 			line = "a-stack " + current + " is newer than the latest release " + latest
 		}
 
-		return write(map[string]any{"version": current, "latest": latest, "update_available": available}, line)
+		return write(data, line)
 	}
 
 	if target == "" && version == "" {
 		return invalid("this a-stack is a development build without a release version; run a-stack update --version vX.Y.Z to install a release")
 	}
 
-	if err != nil {
+	if exeErr != nil {
 		return updateFailed("cannot find the running a-stack binary")
 	}
 
-	if manager != "" {
-		return &stack.Error{Code: "forbidden", Message: "a package manager installed " + resolved + "; update it with: " + manager + "; then run a-stack update --refresh to refresh the installed skill and hook files"}
+	if advice != "" {
+		return &stack.Error{Code: "forbidden", Message: "a-stack in " + managed + " is managed outside a-stack update; update it with " + advice}
 	}
 
 	exe = resolved
 
 	data := map[string]any{"previous": current, "version": current, "path": exe, "updated": false}
 	if target == "" {
+		var err error
 		if target, err = r.latest(); err != nil {
 			return err
 		}
