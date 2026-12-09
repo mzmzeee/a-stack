@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -650,5 +651,42 @@ func TestFreshHookInstallNeverNeedsRefresh(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// hook status marks hooks as tagged only when they need no refresh, as enroll
+// requires: not an untagged hook, and on Windows not a tagged Codex hook
+// without the call operator.
+func TestHookStatusTaggedFollowsNeedsRefresh(t *testing.T) {
+	f := newTeam(t)
+	hookHome(t)
+	t.Chdir(f.project)
+
+	if _, errout, code := f.run("", "hook", "install", "--codex", "--project", "--credential-file", f.workerFile); code != 0 {
+		t.Fatalf("install: %s", errout)
+	}
+
+	if out, errout, code := f.run(f.workerFile, "hook", "status", "--codex", "--json"); code != 0 || !strings.Contains(out, `"tagged":true`) {
+		t.Fatalf("fresh hooks not tagged: %d %s %s", code, out, errout)
+	}
+
+	file := filepath.Join(f.project, ".codex", "hooks.json")
+
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stale := bytes.ReplaceAll(data, []byte(" --harness codex"), nil)
+	if runtime.GOOS == "windows" {
+		stale = bytes.ReplaceAll(data, []byte(`"& `), []byte(`"`))
+	}
+
+	if bytes.Equal(stale, data) || os.WriteFile(file, stale, 0o600) != nil {
+		t.Fatal("stale hooks fixture")
+	}
+
+	if out, errout, code := f.run(f.workerFile, "hook", "status", "--codex", "--json"); code != 0 || !strings.Contains(out, `"tagged":false`) {
+		t.Fatalf("stale hooks shown as tagged: %d %s %s", code, out, errout)
 	}
 }
