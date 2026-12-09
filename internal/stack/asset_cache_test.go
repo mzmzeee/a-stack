@@ -5,11 +5,12 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// The browser keeps app.js and app.css, asks each time with If-None-Match, and
+// The browser keeps the view's assets, asks each time with If-None-Match, and
 // gets an empty 304 answer while the embedded file is the same.
 func TestBrowserAssetsRevalidateWithETag(t *testing.T) {
 	f := tasksFixture(t)
@@ -31,7 +32,9 @@ func TestBrowserAssetsRevalidateWithETag(t *testing.T) {
 
 		return r, b
 	}
-	for _, path := range []string{"/assets/app.js", "/assets/app.css"} {
+	for _, name := range browserAssetNames(t) {
+		path := "/assets/" + name
+
 		first, body := get(path, "")
 		tag := first.Header.Get("ETag")
 		if first.StatusCode != 200 || len(body) == 0 || len(tag) != 26 || first.Header.Get("Cache-Control") != "no-cache" || first.Header.Get("Content-Security-Policy") == "" {
@@ -63,8 +66,11 @@ func TestBrowserAssetsRevalidateWithETag(t *testing.T) {
 
 func TestBrowserRevisionIncludesPageAndAssets(t *testing.T) {
 	all := sha256.New()
-	for _, name := range []string{"browser/app.js", "browser/app.css", "browser/index.html"} {
-		body, err := browserFiles.ReadFile(name)
+	names := append(browserAssetNames(t), "index.html")
+	slices.Sort(names) // in the order of the embedded directory
+
+	for _, name := range names {
+		body, err := browserFiles.ReadFile("browser/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}

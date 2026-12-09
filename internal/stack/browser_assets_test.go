@@ -9,6 +9,45 @@ import (
 
 var assetTokens = regexp.MustCompile("//[^\\n]*|/\\*[\\s\\S]*?\\*/|'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"|\\x60(?:\\\\.|[^\\x60\\\\])*\\x60|[\\p{L}\\p{N}_$]+|[^\\s]")
 
+// browserAssetNames lists the embedded files that the page loads: every file but index.html.
+func browserAssetNames(t *testing.T) []string {
+	t.Helper()
+
+	files, err := browserFiles.ReadDir("browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := []string{}
+	for _, file := range files {
+		if file.Name() != "index.html" {
+			names = append(names, file.Name())
+		}
+	}
+
+	return names
+}
+
+// browserJS joins the view's ES modules, so a check sees the whole script.
+func browserJS(t *testing.T) string {
+	t.Helper()
+
+	var js strings.Builder
+	for _, name := range browserAssetNames(t) {
+		if strings.HasSuffix(name, ".js") {
+			b, err := browserFiles.ReadFile("browser/" + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			js.Write(b)
+			js.WriteString("\n")
+		}
+	}
+
+	return js.String()
+}
+
 // Keep quoted values and word boundaries intact while ignoring syntax whitespace.
 func assetContains(source, fragment string) bool {
 	if strings.Contains(source, fragment) {
@@ -98,25 +137,25 @@ func TestBrowserAssetsStayReadOnly(t *testing.T) {
 
 		return string(b)
 	}
-	js, page := read("app.js"), read("index.html")
+	js, page := browserJS(t), read("index.html")
 	contains := assetContains
 
 	allowed := map[string]bool{"/v1/browser/redeem": true, "/v1/session/snapshot": true, "/v1/session/page": true, "/v1/task/show": true, "/v1/mail/read": true, "/v1/task/answer": true}
 	calls := regexp.MustCompile(`(?:fetch|request)\s*\(\s*'([^']*)'`).FindAllStringSubmatch(js, -1)
 	if len(calls) != len(allowed) {
-		t.Errorf("app.js has %d endpoint calls, want %d", len(calls), len(allowed))
+		t.Errorf("view JS has %d endpoint calls, want %d", len(calls), len(allowed))
 	}
 
 	for _, c := range calls {
 		if !allowed[c[1]] {
-			t.Errorf("app.js calls %s", c[1])
+			t.Errorf("view JS calls %s", c[1])
 		}
 	}
 
 	// The answer: at most 4,096 bytes, a fresh operation ID per answer, the same one on a retry.
 	for _, want := range []string{"over=n>4096", "answer.op ||= 'view-'", "answerInput.addEventListener('input',()=>{answer.op='';"} {
 		if !contains(js, want) {
-			t.Errorf("app.js lacks %s", want)
+			t.Errorf("view JS lacks %s", want)
 		}
 	}
 
@@ -130,7 +169,7 @@ func TestBrowserAssetsStayReadOnly(t *testing.T) {
 	// Storage accesses must stay inside a try, regardless of line wrapping.
 	unguarded := regexp.MustCompile(`try\s*\{[^{}]*\}\s*catch`).ReplaceAllString(js, "")
 	if strings.Contains(unguarded, "localStorage") || strings.Contains(unguarded, "sessionStorage") {
-		t.Error("app.js uses storage outside a simple try/catch block")
+		t.Error("view JS uses storage outside a simple try/catch block")
 	}
 
 	// The peek is a non-modal dialog with its own live title; the keyboard map is a modal dialog with a footer button.
@@ -147,7 +186,7 @@ func TestBrowserAssetsStayReadOnly(t *testing.T) {
 	// "New since you looked" is kept per Session path and saved when the tab is hidden or closed.
 	for _, want := range []string{"const seenKey='a-stack-seen:'+location.pathname", "addEventListener('pagehide',markSeen)", "if(document.hidden){markSeen();"} {
 		if !contains(js, want) {
-			t.Errorf("app.js lacks %s", want)
+			t.Errorf("view JS lacks %s", want)
 		}
 	}
 
@@ -164,7 +203,7 @@ func TestBrowserAssetsStayReadOnly(t *testing.T) {
 
 	for _, want := range []string{"save('a-stack-bar-'+name", "load('a-stack-bar-'+name)", "function linkedTask(", "function toggleBars(", "e.repeat?null:()=>toggleBars", "setText(document.querySelector('.preview-label'),version ||", "getAttribute('aria-label')", "classList.toggle('lost',stale||!!notice)"} {
 		if !contains(js, want) {
-			t.Errorf("app.js lacks %s", want)
+			t.Errorf("view JS lacks %s", want)
 		}
 	}
 

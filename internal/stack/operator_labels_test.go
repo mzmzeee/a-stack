@@ -16,12 +16,9 @@ func TestBrowserOperatorLabels(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 
-	js, err := browserFiles.ReadFile("browser/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	js := browserJS(t)
 
-	label := assetBetween(t, string(js), "const operatorLabel=", "const answer=")
+	label := assetBetween(t, js, "const operatorLabel=", "const answer=")
 
 	script := label + `
 const assert=require('node:assert/strict');
@@ -34,7 +31,7 @@ assert.equal(operatorLabel({actor_login:'alice@example.com',actor_name:'Alice <s
 	}
 
 	for _, want := range []string{"detailText('answered',", "Answered by ${operatorLabel(a)} at", "refused?error.detail ||"} {
-		if !assetContains(string(js), want) {
+		if !assetContains(js, want) {
 			t.Fatalf("missing plain-text answer display: %s", want)
 		}
 	}

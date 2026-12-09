@@ -10,7 +10,7 @@ import (
 // Named refusals describe this fixture's prerequisites, not permission grants.
 var endpointMatrix = []struct{ routes, outcomes string }{
 	{"credential", "allowed allowed allowed allowed allowed allowed forbidden"},
-	{"/assets/app.js /assets/app.css /view/{workspace}/{session}", "allowed allowed allowed allowed allowed allowed allowed"},
+	{"/assets/agents.js /assets/api.js /assets/app.css /assets/app.js /assets/base.js /assets/cards.css /assets/detail.js /assets/graph.js /assets/mail.js /assets/navigate.js /assets/now.js /assets/panels.css /assets/tasks.js /view/{workspace}/{session}", "allowed allowed allowed allowed allowed allowed allowed"},
 	{"health", "allowed allowed allowed allowed allowed allowed forbidden"},
 	{"storage storage/backup workspace/create connect/code session/link session/links", "allowed forbidden forbidden forbidden forbidden forbidden forbidden"},
 	{"workspace/orders/show", "allowed allowed allowed allowed forbidden allowed forbidden"},

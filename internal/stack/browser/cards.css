@@ -1,0 +1,819 @@
+/* Narrow and short windows, motion, card states, the Now board, the bars and Task mail. Loaded after app.css. */
+@media (max-width: 1100px) {
+  .appbar {
+    gap: 16px;
+    padding-inline: 20px;
+  }
+  .project-name {
+    display: none;
+  }
+  .workspacebar {
+    padding-inline: 20px;
+    gap: 12px;
+  }
+  .banner,
+  .update-note,
+  .orders {
+    margin-inline: 20px;
+  }
+  .search {
+    width: 210px;
+  }
+  .footer-hint {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .appbar {
+    min-height: 108px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 16px;
+    padding: 12px 16px 0;
+  }
+  .brand {
+    font-size: 17px;
+  }
+  .tabs {
+    order: 3;
+    width: 100%;
+    height: 45px;
+    margin: 4px 0 0;
+    gap: 4px;
+  }
+  .tab {
+    padding-inline: 14px;
+  }
+  .theme-switch {
+    margin-left: auto;
+  }
+  .theme-button {
+    padding-inline: 8px;
+  }
+  .theme-label {
+    display: none;
+  }
+  .workspacebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 18px 16px 14px;
+    gap: 14px 10px;
+  }
+  .banner,
+  .update-note,
+  .orders {
+    margin-inline: 16px;
+  }
+  .workspace-title {
+    width: auto;
+    margin: 0;
+  }
+  h1 {
+    font-size: 20px;
+  }
+  .workspace-subtitle {
+    font-size: 12px;
+  }
+  .attention-button {
+    order: 1;
+    margin-left: 0;
+    justify-self: end;
+  }
+  .search {
+    order: 2;
+    width: 100%;
+  }
+  .status-filter {
+    order: 3;
+    width: 132px;
+  }
+  .footer {
+    padding: 8px 14px;
+    gap: 10px;
+    min-height: 56px;
+    flex-wrap: wrap;
+  }
+  #result-count {
+    margin-left: auto;
+  }
+  .detail-panel {
+    margin: 12px 12px 12px auto;
+    max-height: calc(100dvh - 24px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-card {
+    transition:
+      border-color 100ms,
+      box-shadow 100ms;
+  }
+  /* Three turns when a Task starts working, then still: an endless spin keeps the browser busy. */
+  .status.working svg {
+    animation: spin 1.4s linear 3;
+  }
+  .tab-hidden .status svg {
+    animation-play-state: paused;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* Live content keeps the approved card dimensions while reports change. */
+.owner-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-title,
+.task-caption,
+.detail-text,
+.dependency,
+.workspace-title h1 {
+  overflow-wrap: anywhere;
+}
+.task-caption {
+  display: block;
+  line-height: 16px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.status.cancelled {
+  color: var(--muted);
+}
+.detail-text {
+  white-space: pre-wrap;
+  line-height: 24px;
+}
+.reference {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.reference code {
+  min-width: 0;
+  flex: 1;
+}
+.workspace-title h1 {
+  max-height: 58px;
+  overflow: auto;
+}
+
+.task-caption:empty {
+  display: none;
+}
+
+/* Archived cards, graph focus and implied lines. Later rules win: a filtered-out card stays the faintest. */
+.graph-world > .task-unit.archived {
+  opacity: 0.55;
+}
+.now-card.archived {
+  opacity: 0.7;
+}
+.detail-archive {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 19px;
+}
+.detail-archive[hidden] {
+  display: none;
+}
+/* Focus fades the other cards to the canvas color with muted titles; their text keeps its contrast. */
+.graph-world > .task-unit.unfocused .task-card {
+  background: var(--canvas);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.graph-world > .task-unit.unfocused .task-title {
+  color: var(--muted);
+}
+.graph-world > .task-unit.dimmed {
+  opacity: 0.18;
+}
+.connection.unfocused {
+  opacity: 0.22;
+}
+.connection.implied {
+  stroke-dasharray: 6 5;
+}
+/* Output ports sit on the right edge of a card body that has lines out. */
+.port {
+  fill: var(--edge);
+  stroke: var(--canvas);
+  stroke-width: 2;
+}
+.port.active {
+  fill: var(--accent);
+}
+.port.unfocused {
+  opacity: 0.42;
+}
+/* Compact done Tasks: the Agent names, then one block with the status icon and a muted title of up to two lines. */
+.task-unit.compact .owners {
+  margin-bottom: 4px;
+  min-height: 18px;
+}
+.task-unit.compact .owner {
+  font-size: 13px;
+}
+.task-unit.compact .task-card {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.task-unit.compact .task-card.selected {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.task-unit.compact .task-title {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 20px;
+  letter-spacing: -0.1px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.task-unit.compact .status {
+  flex: none;
+  margin-top: 1px;
+}
+.task-unit.compact .status-label,
+.task-unit.compact .task-note,
+.task-unit.compact .task-caption {
+  display: none;
+}
+.toggle-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.toggle-button svg {
+  width: 15px;
+  height: 15px;
+}
+.toggle-button:hover {
+  color: var(--ink);
+  border-color: var(--strong-line);
+}
+.toggle-button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent);
+}
+
+/* Task mail in the details: closed until the Operator opens it; bodies are plain text. */
+.mail-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+}
+.mail-toggle svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mail-toggle svg {
+    transition: transform 120ms;
+  }
+}
+.mail-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.mail-toggle:hover span {
+  text-decoration: underline;
+}
+.mail-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-message {
+  padding: 12px 0;
+}
+.mail-message + .mail-message {
+  border-top: 1px solid var(--line);
+}
+.mail-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.mail-sender {
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mail-meta .now-age {
+  cursor: help;
+}
+.mail-body {
+  font-size: 14px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mention {
+  white-space: nowrap;
+  padding: 0 2px;
+  margin: 0 -2px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 600;
+}
+.mail-status:empty {
+  display: none;
+}
+.mail-status {
+  margin-top: 8px;
+}
+.mail-more {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+/* The Now board: four columns and the feed fill the panel; long lists scroll inside their column. */
+#now-panel {
+  padding: 0 28px 20px;
+}
+.now-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(240px, 1fr);
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+}
+.now-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  min-height: 0;
+}
+.now-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--chrome);
+}
+.now-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.now-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.1px;
+}
+.now-count {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.now-column[data-column='attention'].has-items .now-head h2 {
+  color: var(--attention);
+}
+.now-column[data-column='attention'].has-items .now-count {
+  background: var(--attention-bg);
+  color: var(--attention);
+}
+.now-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-color: var(--strong-line) transparent;
+}
+.now-list:empty {
+  display: none;
+}
+.now-empty {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.now-more {
+  margin: 0 10px 10px;
+  font-size: 12px;
+}
+.now-card {
+  padding: 12px 14px;
+  flex: none;
+}
+.now-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.now-age {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.now-card .task-title {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 21px;
+}
+.now-owners {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.now-owners svg {
+  width: 13px;
+  height: 13px;
+}
+.now-question {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--attention-bg);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.now-waits {
+  display: block;
+  margin-top: 6px;
+  color: var(--waiting);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.now-card .task-note {
+  height: auto;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 19px;
+}
+.feed-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  scrollbar-color: var(--strong-line) transparent;
+}
+.feed-list:empty {
+  display: none;
+}
+.feed-item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 2px 8px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  line-height: 19px;
+}
+.feed-item:hover {
+  background: var(--surface);
+}
+.feed-item .now-age {
+  grid-column: 2;
+  margin: 0;
+}
+.feed-mark {
+  color: var(--muted);
+  padding-top: 1px;
+}
+.feed-mark svg {
+  width: 16px;
+  height: 16px;
+}
+.feed-mark.working {
+  color: var(--working);
+}
+.feed-mark.finished,
+.feed-mark.resolve,
+.feed-mark.answer {
+  color: var(--finished);
+}
+.feed-mark.ask {
+  color: var(--attention);
+}
+.feed-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.feed-title,
+.feed-what {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.feed-title {
+  font-weight: 600;
+}
+.feed-mark.report,
+.feed-mark.create {
+  color: var(--working);
+}
+@media (max-width: 1100px) {
+  #now-panel {
+    padding: 0 20px 20px;
+  }
+  .now-layout {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .now-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .now-list,
+  .feed-list {
+    max-height: 420px;
+  }
+}
+@media (max-width: 700px) {
+  #now-panel {
+    padding: 0 16px 20px;
+  }
+  .now-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .now-list,
+  .feed-list {
+    max-height: 60vh;
+  }
+}
+
+/* Status at a glance: a left border in the status color on every card, and a ring on Needs you. */
+.task-card {
+  --status: var(--line);
+}
+.task-card[data-status='working'] {
+  --status: var(--working);
+}
+.task-card[data-status='waiting'] {
+  --status: var(--waiting);
+}
+.task-card[data-status='finished'] {
+  --status: var(--finished);
+}
+.task-card[data-status='cancelled'] {
+  --status: var(--strong-line);
+}
+.task-card[data-status='needs-you'] {
+  --status: var(--attention);
+  border-color: var(--attention);
+  box-shadow:
+    0 0 0 3px var(--attention-bg),
+    var(--shadow);
+}
+.task-card[data-status='needs-you'].selected {
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 0 0 4px var(--attention-bg);
+}
+.task-unit.compact .task-card[data-status='needs-you'] {
+  box-shadow: 0 0 0 3px var(--attention-bg);
+}
+.task-card[data-status],
+.graph-world > .task-unit.unfocused .task-card[data-status] {
+  border-left: 3px solid var(--status);
+}
+.graph-world > .task-unit.unfocused .task-card[data-status] {
+  border-left-color: var(--line);
+}
+
+/* Render cost: cards out of view skip layout and paint; graph cards are laid out on their own. Graph cards get
+   content-visibility only after the layout measured them (.cv), with that height (--uh). */
+.now-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+.agent-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+.graph-world > .task-unit {
+  contain: layout style;
+}
+.graph-world.cv > .task-unit {
+  content-visibility: auto;
+  contain-intrinsic-size: 274px var(--uh);
+}
+
+/* Each bar leaves a 28px strip and its arrow. Hidden content is also out of the Tab order. */
+.bar {
+  position: relative;
+  flex-shrink: 0;
+}
+.bar-toggle {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--chrome);
+  color: var(--muted);
+}
+.bar-toggle:hover {
+  color: var(--ink);
+  border-color: var(--strong-line);
+}
+.bar-toggle:focus-visible {
+  outline-offset: 1px;
+}
+.bar-toggle svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+}
+.bar-toggle[aria-expanded='false'] svg {
+  transform: rotate(90deg);
+}
+#footer-bar .bar-toggle svg {
+  transform: rotate(90deg);
+}
+#footer-bar .bar-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.bar.collapsed {
+  min-height: 28px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+.bar.collapsed .bar-toggle {
+  top: 1px;
+}
+#footer-bar.collapsed {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+.appbar,
+.workspacebar,
+.footer {
+  padding-right: 46px;
+}
+.bar-attention {
+  position: absolute;
+  top: 1px;
+  right: 42px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.bar-attention svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Short or narrow windows: the page scrolls. The top bar, a collapsed Session strip and the Graph footer stay
+   visible. Measured bar heights also place the minimap and peek above a wrapped or collapsed footer. */
+@media (max-height: 600px), (max-width: 700px) {
+  .app {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  #top-bar {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+  }
+  #session-bar.collapsed {
+    position: sticky;
+    top: var(--top);
+    z-index: 3;
+  }
+  main {
+    flex: none;
+    min-height: 40dvh;
+  }
+  .view {
+    height: auto;
+    overflow: visible;
+  }
+  .now-layout {
+    height: auto;
+  }
+  .now-list,
+  .feed-list {
+    max-height: calc(100dvh - var(--top) - 64px);
+  }
+  #graph-panel {
+    height: calc(100dvh - var(--top) - var(--foot) - var(--strip));
+    overflow: auto;
+  }
+  .app:has(#graph-panel:not([hidden])) #footer-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+  }
+}
+
+/* Task mail: an envelope and the count, at the right of the status line. Compact blocks leave it out. */
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.mail-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mail-count svg {
+  width: 14px;
+  height: 14px;
+}
+.task-unit.compact .card-top {
+  width: auto;
+}
+.task-unit.compact .mail-count {
+  display: none;
+}
+.now-top .mail-count:not([hidden]) + .now-age {
+  margin-left: 0;
+}

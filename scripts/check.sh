@@ -122,11 +122,11 @@ step "go build (.tmp/a-stack)"
 go build -o .tmp/a-stack ./cmd/a-stack
 
 step "oxlint $OXLINT"
-node --check internal/stack/browser/app.js
+for file in internal/stack/browser/*.js; do node --input-type=module --check <"$file"; done
 node --check scripts/demo-overlay.js
 node --check contrib/opencode/a-stack.js
 node --test contrib/opencode/a-stack.test.mjs
-npx --yes "oxlint@$OXLINT" --deny-warnings internal/stack/browser/app.js scripts/demo-overlay.js contrib/opencode/a-stack.js contrib/opencode/a-stack.test.mjs
+npx --yes "oxlint@$OXLINT" --deny-warnings internal/stack/browser/*.js scripts/demo-overlay.js contrib/opencode/a-stack.js contrib/opencode/a-stack.test.mjs
 
 step "ruff $RUFF"
 python3 -m py_compile "${python_files[@]}"

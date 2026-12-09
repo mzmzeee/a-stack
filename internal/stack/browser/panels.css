@@ -1,0 +1,692 @@
+/* The Agents tab, semantic zoom, the minimap, forced colors, the peek, the keyboard map, marks and the answer box. Loaded after cards.css. */
+/* The Agents tab: a grid of Agent cards with compact Task rows. */
+#agents-panel {
+  padding: 0 28px 28px;
+}
+.agents-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 14px;
+}
+.agents-summary {
+  margin: 0 auto 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.seg {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.seg button {
+  min-height: 30px;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.seg button:hover {
+  color: var(--ink);
+}
+.seg button[aria-pressed='true'] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.agent-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.agent-row {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--chrome);
+}
+.agent-row.urgent {
+  border-color: var(--attention);
+}
+.agent-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.agent-row.idle .agent-heading {
+  border-bottom: 0;
+}
+.agent-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.agent-identity > div {
+  min-width: 0;
+}
+.agent-avatar {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 650;
+}
+.agent-name {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.agent-meta {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chip svg {
+  width: 13px;
+  height: 13px;
+}
+.chip.needs {
+  background: var(--attention-bg);
+  color: var(--attention);
+}
+.chip.working {
+  background: var(--working-bg);
+  color: var(--working);
+}
+.chip.done {
+  background: var(--finished-bg);
+  color: var(--finished);
+}
+.task-rows {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+}
+.task-rows.done {
+  padding-top: 0;
+}
+.task-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 19px;
+}
+.task-row:hover {
+  background: var(--surface);
+}
+.task-row.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.task-row.archived {
+  opacity: 0.7;
+}
+.row-status {
+  padding-top: 1px;
+  color: var(--waiting);
+}
+.row-status svg {
+  width: 16px;
+  height: 16px;
+}
+.row-status.working {
+  color: var(--working);
+}
+.row-status.finished {
+  color: var(--finished);
+}
+.row-status.needs-you {
+  color: var(--attention);
+}
+.row-status.cancelled {
+  color: var(--muted);
+}
+.row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.row-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.task-rows.done .row-title {
+  color: var(--muted);
+  font-weight: 500;
+}
+.row-question {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--attention-bg);
+  font-size: 12.5px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+.row-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row-side .mail-count,
+.row-side .now-age {
+  margin: 0;
+}
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: left;
+}
+.fold svg {
+  width: 14px;
+  height: 14px;
+}
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.fold:hover {
+  color: var(--ink);
+}
+.agent-empty {
+  margin: 0;
+  padding: 0 14px 12px 54px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+@media (max-width: 1100px) {
+  #agents-panel {
+    padding: 0 20px 24px;
+  }
+}
+@media (max-width: 700px) {
+  #agents-panel {
+    padding: 0 16px 20px;
+  }
+  .agents-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .agents-summary {
+    width: 100%;
+  }
+}
+
+/* Semantic zoom. Below 50% (.far) each card is a block in its status color with only its title, kept at 12.5px on
+   screen; below 30% (.farther) only the blocks remain. Sizes scale with 1/zoom (--z), and every card keeps the
+   height the layout measured (--h), so a zoom step never runs a new layout. */
+.task-card {
+  --tint: var(--surface);
+}
+.task-card[data-status='working'] {
+  --tint: color-mix(in srgb, var(--working) 22%, var(--surface));
+}
+.task-card[data-status='finished'] {
+  --tint: var(--finished-bg);
+}
+.task-card[data-status='cancelled'] {
+  --tint: var(--raised);
+}
+.task-card[data-status='needs-you'] {
+  --tint: color-mix(in srgb, var(--attention) 22%, var(--surface));
+}
+.graph-world.far .owners {
+  visibility: hidden;
+}
+.graph-world.far .task-card {
+  height: var(--h);
+  overflow: hidden;
+  padding: calc(4px / var(--z)) calc(6px / var(--z));
+  border-width: calc(1px / var(--z));
+  border-left-width: calc(4px / var(--z));
+  border-radius: calc(4px / var(--z));
+  border-color: var(--status);
+  background: var(--tint);
+  box-shadow: none;
+}
+.graph-world.far .task-card[data-status='needs-you'] {
+  box-shadow: 0 0 0 calc(3px / var(--z)) color-mix(in srgb, var(--attention) 45%, transparent);
+}
+.graph-world.far .task-card.selected {
+  box-shadow: 0 0 0 calc(2px / var(--z)) var(--accent);
+}
+.graph-world.far .task-card:focus-visible {
+  outline-width: calc(2px / var(--z));
+  outline-offset: calc(2px / var(--z));
+}
+.graph-world.far .task-card > :not(.task-title),
+.graph-world.far .port,
+.graph-world.far .compact .task-title {
+  display: none;
+}
+.graph-world.far .task-title {
+  margin: 0;
+  font-size: calc(12.5px / var(--z));
+  line-height: calc(16px / var(--z));
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+}
+/* After the rule above, which sets display at the same specificity. */
+.graph-world.farther .task-title {
+  display: none;
+}
+.graph-world.far > .task-unit.unfocused .task-card {
+  background: var(--canvas);
+  border-color: var(--line);
+}
+.graph-world.far > .task-unit.unfocused .task-title {
+  color: var(--muted);
+}
+.graph-world.far .connection {
+  stroke-width: calc(1.2px / var(--z));
+}
+.graph-world.far .connection.active {
+  stroke-width: calc(2px / var(--z));
+}
+
+/* The minimap at the bottom right of the graph; only for the pointer, it never takes the focus. */
+.minimap {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2;
+  width: 200px;
+  height: 130px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chrome);
+  box-shadow: var(--panel-shadow);
+  cursor: pointer;
+  touch-action: none;
+}
+.minimap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+@media (max-width: 700px) {
+  .minimap {
+    right: 10px;
+    bottom: 10px;
+    width: 140px;
+    height: 91px;
+  }
+}
+/* When the page scrolls, the minimap stays in the window, above the footer. */
+@media (max-height: 600px), (max-width: 700px) {
+  .minimap {
+    position: fixed;
+    bottom: calc(var(--foot) + 10px);
+  }
+}
+
+/* Forced colors drop backgrounds and shadows: keep the borders, give Needs you a double border, draw lines in the text color. */
+@media (forced-colors: active) {
+  .task-card[data-status='needs-you'] {
+    border-style: double;
+    border-width: 4px;
+  }
+  .graph-world.far .task-card {
+    border-color: CanvasText;
+  }
+  .graph-world.far .task-card[data-status='needs-you'] {
+    border-width: calc(4px / var(--z));
+  }
+  .connection {
+    stroke: CanvasText;
+  }
+  .connection.active {
+    stroke: Highlight;
+  }
+  .port {
+    fill: CanvasText;
+  }
+  .minimap,
+  #minimap-toggle {
+    display: none;
+  }
+}
+
+/* The side peek: non-modal, so the graph stays usable beside it; a bottom sheet on phones. */
+.peek {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  width: min(380px, calc(100% - 24px));
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+.peek .detail-top {
+  padding: 10px 12px 0 20px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.peek-body {
+  padding: 0 20px 20px;
+}
+.peek h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 25px;
+  letter-spacing: -0.3px;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.peek-question {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--attention-bg);
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.peek-report {
+  margin: 14px 0;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+main:has(#peek:not([hidden])) .minimap {
+  right: 404px;
+}
+main:has(#peek:not([hidden])) #graph-panel {
+  scroll-padding-right: 400px;
+}
+@media (max-width: 700px) {
+  .peek {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--foot) + 8px);
+    width: auto;
+    max-height: 55dvh;
+  }
+  main:has(#peek:not([hidden])) .minimap {
+    display: none;
+  }
+  main:has(#peek:not([hidden])) #graph-panel {
+    scroll-padding: 0 0 55dvh;
+  }
+}
+/* The keyboard map and its footer button. */
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--strong-line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--ink);
+  font:
+    600 11.5px/17px ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  text-align: center;
+}
+.keys-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.keys-button:hover {
+  color: var(--ink);
+}
+.keys-button + .preview-button {
+  margin-left: 0;
+}
+#keys-title {
+  margin: 0;
+  font-size: 16px;
+}
+.keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 28px;
+}
+.keys p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.keys h3 {
+  margin: 18px 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.keys dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+  align-items: center;
+}
+.keys dt {
+  white-space: nowrap;
+}
+.keys dd {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .keys-button {
+    display: none;
+  }
+}
+/* "New since you looked": a 7px accent dot at the top right of a card, or left of a row's status icon. The words are
+   in the aria-label. Zoomed out, the dot grows with 1/zoom so it stays visible on the blocks. */
+.is-new {
+  position: relative;
+}
+.is-new::after,
+.new-dot {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.is-new::after {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+.task-row.is-new::after,
+.feed-item.is-new::after {
+  top: 13px;
+  right: auto;
+  left: 0;
+}
+.graph-world.far .task-card.is-new::after {
+  width: min(calc(7px / var(--z)), 90px);
+  height: min(calc(7px / var(--z)), 90px);
+  top: min(calc(4px / var(--z)), 40px);
+  right: min(calc(4px / var(--z)), 40px);
+}
+@media (forced-colors: active) {
+  .is-new::after,
+  .new-dot {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+/* A quiet Working Task: a small chip on the status line. */
+.quiet-chip {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--waiting-bg);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 18px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.graph-world.far .quiet-chip {
+  display: none;
+}
+/* The answer box under Needs you, the view's one write. */
+.answer-box {
+  margin-top: 12px;
+}
+.answer-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.answer-input {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  max-height: 40vh;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: var(--surface);
+  line-height: 1.45;
+}
+.answer-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.answer-input[aria-invalid='true'] {
+  border-color: var(--attention);
+}
+.answer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.answer-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.answer-count.over {
+  color: var(--attention);
+  font-weight: 600;
+}
+.answer-send {
+  min-height: 36px;
+  padding: 6px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 600;
+}
+.answer-send[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.answer-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.answer-note:empty {
+  display: none;
+}
+.answer-note:focus {
+  outline: none;
+}
+.peek-answer {
+  margin-top: 8px;
+}

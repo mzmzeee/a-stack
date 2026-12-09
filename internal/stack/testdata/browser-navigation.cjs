@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('browser/app.js', 'utf8');
+const source = fs.readFileSync('browser/navigate.js', 'utf8');
 const listeners = {}, elements = new Map(), cards = new Map();
 const document = {
   activeElement: null, modal: false,
@@ -47,7 +47,7 @@ const env = {
   toggleBars(names, hidden) { toggles++; for (const name of names) collapsedBars[name] = hidden; },
 };
 const context = vm.createContext(env);
-vm.runInContext(source.match(/function\s+setFocus\s*\(\s*id\s*\)\s*\{[^{}]*\}/)[0] + '\n' + source.slice(source.search(/function\s+goTo\s*\(\s*id\s*\)/), source.search(/async\s+function\s+loadDetail\s*\(\s*\)/)), context);
+vm.runInContext(source.match(/function\s+setFocus\s*\(\s*id\s*\)\s*\{[^{}]*\}/)[0] + '\n' + source.slice(source.search(/function\s+goTo\s*\(\s*id\s*\)/), source.search(/^export\s*\{/m)), context);
 function focus(id) { $(id).focus(); }
 function key(key, extra = {}) {
   let prevented = false;

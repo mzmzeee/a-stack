@@ -11,12 +11,9 @@ func TestNowLoadingAndFilters(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 
-	js, err := browserFiles.ReadFile("browser/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	js := browserJS(t)
 
-	source := string(js)
+	source := js
 	loading := assetBetween(t, source, "if (!model) {", "setText(document.querySelector('.workspace-title h1')")
 	stalls := assetBetween(t, source, "const stalled =", "const liveStalls =")
 

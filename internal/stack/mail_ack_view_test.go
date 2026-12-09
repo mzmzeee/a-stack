@@ -61,12 +61,9 @@ func TestBrowserAckPlainText(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 
-	js, err := browserFiles.ReadFile("browser/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	js := browserJS(t)
 
-	line := assetBetween(t, string(js), "const report=firstLine(t.report_preview)", "c.button.classList")
+	line := assetBetween(t, js, "const report=firstLine(t.report_preview)", "c.button.classList")
 
 	script := `const assert=require('node:assert/strict');
 const firstLine=text=>(text||'').split('\n')[0], plural=(n,s)=>n+' '+s+(n===1?'':'s');

@@ -32,8 +32,9 @@ func TestBrowserDelegationAssetsAndConditionalRead(t *testing.T) {
 		t.Fatal("unsafe or unusable embedded shell")
 	}
 
-	for _, path := range []string{"/assets/app.js", "/assets/app.css"} {
-		r, e := webClient.Get(f.service.Discovery.URL + path)
+	// Every embedded asset is served, so a new module or style sheet cannot miss the allowlist.
+	for _, name := range browserAssetNames(t) {
+		r, e := webClient.Get(f.service.Discovery.URL + "/assets/" + name)
 		if e != nil {
 			t.Fatal(e)
 		}

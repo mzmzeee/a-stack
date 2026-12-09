@@ -22,11 +22,13 @@ var browserTemplate = template.Must(template.ParseFS(browserFiles, "browser/inde
 
 // browserAssetTags holds an ETag per embedded asset: a hash of its content, so
 // a browser revalidates and downloads the file again only after it changed.
-// browserAssets identifies the page and both assets. After a restart, an open
+// browserAssets identifies the page and all its assets. After a restart, an open
 // page compares it with the service's revision to offer a reload.
 var browserAssetTags, browserAssets = func() (map[string]string, string) {
 	tags, all := map[string]string{}, sha256.New()
-	for _, name := range []string{"browser/app.js", "browser/app.css", "browser/index.html"} {
+	files, _ := browserFiles.ReadDir("browser")
+	for _, file := range files {
+		name := "browser/" + file.Name()
 		b, _ := browserFiles.ReadFile(name)
 		sum := sha256.Sum256(b)
 		tags[name] = `"` + hex.EncodeToString(sum[:12]) + `"`
@@ -257,7 +259,15 @@ func (s *Service) browserAsset(w http.ResponseWriter, r *http.Request) bool {
 	parts := strings.Split(path, "/")
 
 	page := len(parts) == 4 && parts[1] == "view" && validToken(parts[2]) && validToken(parts[3])
-	asset := path == "/assets/app.css" || path == "/assets/app.js"
+	// The page's style sheets and ES modules. A new file in browser/ needs a case here.
+	asset := false
+	switch path {
+	case "/assets/app.css", "/assets/cards.css", "/assets/panels.css",
+		"/assets/agents.js", "/assets/api.js", "/assets/app.js", "/assets/base.js", "/assets/detail.js",
+		"/assets/graph.js", "/assets/mail.js", "/assets/navigate.js", "/assets/now.js", "/assets/tasks.js":
+		asset = true
+	}
+
 	if !page && !asset {
 		return false
 	}
@@ -279,9 +289,9 @@ func (s *Service) browserAsset(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = browserTemplate.Execute(w, struct{ Instance, Version, Assets string }{s.Discovery.InstanceID, s.Version, browserAssets})
 	} else {
-		name, contentType := "browser/app.js", "text/javascript; charset=utf-8"
-		if path == "/assets/app.css" {
-			name, contentType = "browser/app.css", "text/css; charset=utf-8"
+		name, contentType := "browser"+strings.TrimPrefix(path, "/assets"), "text/javascript; charset=utf-8"
+		if strings.HasSuffix(path, ".css") {
+			contentType = "text/css; charset=utf-8"
 		}
 
 		// The assets hold no data or credentials, so a browser may keep them,
