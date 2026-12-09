@@ -211,3 +211,30 @@ func TestUnitCommandUsesLastExecStart(t *testing.T) {
 		t.Fatalf("%q %q", binary, state)
 	}
 }
+
+// A task state that cannot be read counts as running until the deadline, so
+// /Run waits for the stop; Task Scheduler skips a /Run that comes too early.
+func TestRestartServiceWaitsWhenTheTaskStateFails(t *testing.T) {
+	oldOS, oldRun := serviceOS, runCommand
+	t.Cleanup(func() { serviceOS, runCommand = oldOS, oldRun })
+	serviceOS = "windows"
+
+	var calls []string
+	reads := 0
+	runCommand = func(name string, args ...string) (string, error) {
+		calls = append(calls, name+" "+args[0])
+		if name != "powershell.exe" {
+			return "", nil
+		}
+
+		if reads++; reads == 1 {
+			return "running scripts is disabled on this system", errors.New("blocked")
+		}
+
+		return "3", nil
+	}
+
+	if err := restartService("a-stack-update-test"); err != nil || !slices.Equal(calls, []string{"schtasks /End", "powershell.exe -NoProfile", "powershell.exe -NoProfile", "schtasks /Run"}) {
+		t.Fatal(err, calls)
+	}
+}

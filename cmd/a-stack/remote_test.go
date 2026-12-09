@@ -88,10 +88,12 @@ func TestServiceInstallShareStartupAndExistingService(t *testing.T) {
 	t.Run("running", func(t *testing.T) {
 		f, _, state, _ := serviceSetup(t)
 		startTestService(t, state)
-		f.replies["is-active --quiet a-stack"] = func() (string, error) { return "", nil }
+		t.Setenv("A_STACK_SERVICE_UNIT", "a-stack-share-test")
+		f.replies["is-active --quiet a-stack-share-test"] = func() (string, error) { return "", nil }
 
+		// The hint names the unit that this install manages.
 		out, _ := runService(t, 0, "install", "--share", "--state-dir", state, "--json")
-		if !strings.Contains(out, `"restart_hint"`) {
+		if !strings.Contains(out, `"restart_hint":"Restart the running service to apply sharing: systemctl --user restart a-stack-share-test"`) {
 			t.Fatalf("missing restart hint: %s", out)
 		}
 
