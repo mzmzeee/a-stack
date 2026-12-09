@@ -8,10 +8,10 @@ The release workflow uses the section of a version as the notes of its GitHub re
 
 Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy), then migrates schema 15 to 16. It needs free space of three times the size of `state.db`. Older versions cannot open schema 16: to go back, restore that copy, and changes made after it are lost. Mentions whose Herdr notice was already sent before the upgrade, or whose extra notice was already tried, get no extra notice. Existing pane cooldowns stay.
 Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy) before migrating schema 15 to 17. Allow the usual three-times-database free space. Older binaries cannot open schema 17; rollback requires the pre-migration copy and loses later changes. Previously submitted mentions conservatively consume their extra-notice allowance because older transfers may have discarded that history. Existing pane cooldowns are preserved.
+Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered copy) before migrating schema 15 to 17. Allow the usual three-times-database free space. Older binaries cannot open schema 17; rollback requires the pre-migration copy and loses later changes. Previously submitted mentions conservatively consume their extra-notice allowance because older transfers may have discarded that history. Existing pane cooldowns are preserved. The migration marks every Operator credential without a Session as an owner. An invited Operator whose Session link was already lost before the upgrade keeps the owner access it had then.
 
 ### Changed
 
-- Schema 17 marks the service owners' Operator credentials. Only a marked credential has service-wide access, so a Session Operator's credential that loses its Session scope has no access instead of the owner's.
 - Several Agents can have hooks in one folder. `hook install` replaces only the installing Agent's hooks there and keeps the others'. `hook uninstall --credential-file FILE` or `--agent ID` removes only that Agent's hooks; it matches the installed commands locally, so it works while the service is down. Without either, it still removes every Agent's hooks for the folder. `--name` needs `--credential-file`. One machine-wide lock covers hook install, uninstall and refresh, so two concurrent installs keep both Agents' hooks and a refresh never drops them.
 - `hook enroll` refuses unless `hook status` would show this Agent's hooks as installed for the folder: it names hooks of another Agent and hooks of an older credential, and asks for `hook install` first. It also refuses hooks without the `--harness` tag of the current release, or in an older form such as a Windows Codex command without `&`, which stay silent, and asks for `hook install` or `a-stack update --refresh`. `hook status` shows such hooks as not tagged. `update --refresh` warns about each linked settings file that still holds hooks to upgrade, or that it cannot read, since it leaves linked files alone.
 - `mail check --cursor-file` leaves out your own messages, still moves the cursor past them, and counts them in `own_skipped`. Own mail is matched by the sender's Agent ID. A check without a cursor file still shows every message.
@@ -46,6 +46,10 @@ Upgrading from v0.1.9: the first start saves `state.db.pre-v15` (or a numbered c
 - When `session share` or `session unshare` cannot migrate hooks after the transfer is activated, the error says so, asks for a rerun and keeps the cause and its error code, not only "command failed".
 - The `-r` Session picker clips rows that are wider than the terminal, for example with CJK names, so moving the selection no longer leaves old rows on the screen.
 - `relay` refuses `--state-dir`, `--as`, `--credential-file` and `--remote`, which it ignored; its config file names them. `help relay` shows `--config FILE`, and `help herdr bind` fits in 80 columns.
+
+### Security
+
+- Schema 17 marks the service owners' Operator credentials. Only a marked credential has service-wide access, so a Session Operator's credential that loses its Session scope has no access instead of the owner's.
 
 ### Added
 
