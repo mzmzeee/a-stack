@@ -11,11 +11,13 @@ import (
 )
 
 // Old stores in upgrade tests run today's authentication, which reads
-// capabilities.expires_at. They add the column with expiresStandIn and drop it
-// again before the upgrade.
+// capabilities.expires_at and capabilities.owner. They add the columns with
+// expiresStandIn and drop them again with dropOwnerStandIn and dropExpires
+// before the upgrade.
 const (
-	expiresStandIn   = "ALTER TABLE capabilities ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;" + migration14
+	expiresStandIn   = "ALTER TABLE capabilities ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;ALTER TABLE capabilities ADD COLUMN owner INTEGER NOT NULL DEFAULT 1;" + migration14
 	dropExpires      = "ALTER TABLE capabilities DROP COLUMN expires_at;" + dropScopeStandIn
+	dropOwnerStandIn = "ALTER TABLE capabilities DROP COLUMN owner;"
 	dropScopeStandIn = `DROP TABLE IF EXISTS owner_join_codes; DROP TABLE IF EXISTS session_links; DROP TABLE IF EXISTS session_locations; DROP TABLE IF EXISTS session_transfers; DROP TABLE IF EXISTS workspace_repositories; DROP TABLE IF EXISTS session_invites; DROP TABLE IF EXISTS session_operators;`
 )
 

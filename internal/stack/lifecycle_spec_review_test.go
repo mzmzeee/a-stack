@@ -530,7 +530,7 @@ func TestLifecycleSpecPopulatedV1Upgrade(t *testing.T) {
 		t.Fatal("fixture is not schema v1")
 	}
 
-	if _, err := db.Exec(dropReceiptActor + dropExpires + "DROP TABLE expired_operations;"); err != nil {
+	if _, err := db.Exec(dropReceiptActor + dropOwnerStandIn + dropExpires + "DROP TABLE expired_operations;"); err != nil {
 		t.Fatal(err)
 	}
 

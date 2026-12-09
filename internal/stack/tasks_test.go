@@ -569,7 +569,7 @@ func TestPopulatedV2UpgradeAndV3FailureRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err = db.Exec(dropReceiptActor + dropExpires + "DROP TABLE expired_operations;"); err != nil {
+			if _, err = db.Exec(dropReceiptActor + dropOwnerStandIn + dropExpires + "DROP TABLE expired_operations;"); err != nil {
 				t.Fatal(err)
 			}
 

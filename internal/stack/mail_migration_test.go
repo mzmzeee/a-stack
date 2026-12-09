@@ -72,7 +72,7 @@ func TestPopulatedV3MailUpgradeAndFailureRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err = db.Exec(dropTaskActor + undoMigration6 + dropReceiptActor + dropExpires + "DROP TABLE mail_acks; DROP TABLE mail_messages; DROP TABLE task_claims; DROP TABLE expired_operations"); err != nil {
+			if _, err = db.Exec(dropTaskActor + undoMigration6 + dropReceiptActor + dropOwnerStandIn + dropExpires + "DROP TABLE mail_acks; DROP TABLE mail_messages; DROP TABLE task_claims; DROP TABLE expired_operations"); err != nil {
 				t.Fatal(err)
 			}
 
