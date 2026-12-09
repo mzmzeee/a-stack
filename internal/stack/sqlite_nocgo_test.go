@@ -16,9 +16,11 @@ func TestStartWithoutCgo(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")
 	_, err := Start(ctx, dir, "")
 	requireCode(t, err, "storage_unavailable")
+
 	if !strings.Contains(err.Error(), "built without cgo") {
 		t.Fatal(err)
 	}
+
 	if _, err = os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("the state directory was made:", err)
 	}
