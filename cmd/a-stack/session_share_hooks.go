@@ -203,12 +203,20 @@ func migrateShareHooks(agents map[string]shareAgent, source, dest stack.Context)
 		}
 
 		// hook install writes through a linked settings file, so this follows it too.
-		if target, err := stack.ResolvePath(file); err == nil {
-			file = target
+		target := file
+		if resolved, err := stack.ResolvePath(file); err == nil {
+			target = resolved
 		}
 
-		if _, err := rewriteHookCommands(file, func(command string) (string, error) { return replaced[command], nil }); err != nil {
+		changed, err := rewriteHookCommands(target, func(command string) (string, error) { return replaced[command], nil })
+		if err != nil {
 			return err
+		}
+
+		// The file held hooks to repoint, so no change means it was left alone
+		// or changed since; a rerun reads it again.
+		if !changed {
+			return invalid("cannot repoint the a-stack hooks in " + printable(file) + "; check the file, or run hook install there again")
 		}
 	}
 

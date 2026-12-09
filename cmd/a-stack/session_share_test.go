@@ -184,6 +184,8 @@ func homeForShareTest(f *team) *home { return &home{state: f.state, cwd: f.proje
 
 // A settings file kept in a dotfiles folder stays a link through hook install,
 // so the share repoints its hooks through the link too, and a rerun succeeds.
+// This is a Go test, not a regression scenario: a share needs a second,
+// remote service, which the scenarios do not start.
 func TestShareMigratesHooksThroughLinkedSettings(t *testing.T) {
 	f := newTeam(t)
 	home := hookHome(t)
@@ -225,5 +227,35 @@ func TestShareMigratesHooksThroughLinkedSettings(t *testing.T) {
 
 	if data, err := os.ReadFile(target); err != nil || !strings.Contains(string(data), `"model": "keep"`) {
 		t.Fatal("other settings lost", err)
+	}
+}
+
+// Share fails, naming the file, when it finds hooks to repoint in a settings
+// file but cannot rewrite them, so it never finishes with hooks that still
+// name the old credential. Here the keys differ in case: Go's JSON reader
+// finds the hook, the rewrite does not.
+func TestShareFailsWhenHooksStayUnrepointed(t *testing.T) {
+	f := newTeam(t)
+	home := hookHome(t)
+	t.Chdir(f.project)
+
+	if _, errout, code := f.run("", "hook", "install", "--claude", "--credential-file", f.workerFile); code != 0 {
+		t.Fatalf("install: %s", errout)
+	}
+
+	settings := filepath.Join(home, ".claude", "settings.json")
+
+	command := commands(readSettings(t, settings), "Stop")[0]
+	data, _ := json.Marshal(map[string]any{"hooks": map[string]any{"Stop": []any{map[string]any{"Hooks": []any{map[string]any{"Type": "command", "Command": command}}}}}})
+	if err := os.WriteFile(settings, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	agents := map[string]shareAgent{f.worker: {Old: f.workerFile, New: f.workerFile + ".transfer.json"}}
+	source := stack.Context{WorkspaceID: f.workspace, SessionID: f.session}
+
+	err := migrateShareHooks(agents, source, stack.Context{WorkspaceID: strings.Repeat("D", 43), SessionID: f.session})
+	if err == nil || !strings.Contains(err.Error(), "cannot repoint the a-stack hooks in "+settings) {
+		t.Fatalf("share accepted unrepointed hooks: %v", err)
 	}
 }
