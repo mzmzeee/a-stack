@@ -49,3 +49,22 @@ func TestNewTaskStoresNoEmptyTexts(t *testing.T) {
 		t.Fatalf("working reason = %q", task.Reason)
 	}
 }
+
+// The first status change of a new Task keeps a reason that reads "Not
+// started", the default reason of Waiting.
+func TestFirstStatusKeepsNotStartedReason(t *testing.T) {
+	f := tasksFixture(t)
+	for _, progress := range []string{"working", "cancelled"} {
+		task := f.create(t, progress)
+		f.assignA(t, task.ResourceID)
+		f.change(t, f.a.Token, "status", TaskChangeRequest{TaskID: task.ResourceID, ExpectedRevision: 2, Progress: progress, Reason: NotStarted})
+
+		if shown := f.show(t, task.ResourceID); shown.Progress != progress || shown.Reason != NotStarted {
+			t.Fatalf("%s: progress %q, reason %q", progress, shown.Progress, shown.Reason)
+		}
+
+		if texts := f.lastHistory(t, task.ResourceID).Changes.TextIDs; len(texts) != 1 {
+			t.Fatalf("%s: history texts = %v", progress, texts)
+		}
+	}
+}
