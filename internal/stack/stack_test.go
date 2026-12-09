@@ -894,28 +894,30 @@ func TestMigrationTableHasEveryVersion(t *testing.T) {
 	}
 }
 
-// TestBackupLeavesTheServiceWritable writes while a backup is in progress:
-// the backup must not hold the service's one connection.
+// TestBackupLeavesTheServiceWritable holds the service's one connection while
+// the backup copies the database: the copy must not need it.
 func TestBackupLeavesTheServiceWritable(t *testing.T) {
 	s, _, c := startTest(t)
 
-	var write error
+	// The deadline only bounds a failure: a copy that needs the held
+	// connection waits for it until then.
+	wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 
-	backupCopied = func() {
-		// Fails with a deadline error if the backup holds the connection.
-		wait, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
+	var held *sql.Conn
+	var holdErr error
 
-		_, write = s.Store.db.ExecContext(wait, "CREATE TABLE written_during_backup(value)")
+	backupCopying = func() { held, holdErr = s.Store.db.Conn(wait) }
+	defer func() { backupCopying = nil }()
+
+	_, err := s.Store.Backup(wait, c.Token, filepath.Join(privateTestDir(t), "backup.db"))
+
+	if held != nil {
+		held.Close()
 	}
-	defer func() { backupCopied = nil }()
 
-	if _, err := s.Store.Backup(ctx, c.Token, filepath.Join(privateTestDir(t), "backup.db")); err != nil {
-		t.Fatal(err)
-	}
-
-	if write != nil {
-		t.Fatal("the write waited for the backup:", write)
+	if holdErr != nil || err != nil {
+		t.Fatal("the backup needs the service's connection:", holdErr, err)
 	}
 }
 
