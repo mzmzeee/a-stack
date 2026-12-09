@@ -150,6 +150,7 @@ func privateReadLimit(path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, failure("invalid_input", fmt.Sprintf(`private file "%s" is missing or inaccessible`, path))
 	}
+
 	defer f.Close()
 
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))

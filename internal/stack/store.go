@@ -215,8 +215,11 @@ func authenticate(ctx context.Context, q interface {
 
 	// An Operator credential is service-wide only when it is marked as an
 	// owner's; one without that mark and without its Session has no access.
-	var expires int64
-	var unscoped bool
+	var (
+		expires  int64
+		unscoped bool
+	)
+
 	err := q.QueryRowContext(ctx, "SELECT c.kind,c.subject_id,coalesce(o.session_id,c.session_id),c.expires_at,c.kind='operator' AND c.owner=0 AND o.session_id IS NULL FROM capabilities c LEFT JOIN session_operators o ON o.token_hash=c.token_hash WHERE c.token_hash=?", tokenHash(token)).Scan(&p.Kind, &p.SubjectID, &p.SessionID, &expires, &unscoped)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && (unscoped || expires != 0 && expires <= clockNow().Unix()) {
 		return p, failure("unauthorized", "valid bearer credential required")

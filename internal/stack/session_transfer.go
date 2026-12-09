@@ -385,6 +385,7 @@ func (s *Store) ImportTransfer(ctx context.Context, token string, r TransferImpo
 		err = tx.QueryRowContext(ctx, "SELECT id FROM workspaces WHERE path=?", path).Scan(&existing)
 		if err == nil {
 			workspace = existing
+
 			err = tx.QueryRowContext(ctx, "SELECT repository FROM workspace_repositories WHERE workspace_id=?", existing).Scan(new(string))
 			if err == nil {
 				return result, failure("conflict", "the Workspace of this folder already belongs to another repository; import into another folder")

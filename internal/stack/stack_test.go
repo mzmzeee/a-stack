@@ -959,6 +959,7 @@ func TestShutdownClosesAnUnusedConnection(t *testing.T) {
 	defer cancel()
 
 	started := time.Now()
+
 	if err = s.Close(c); err != nil {
 		t.Fatal(err)
 	}

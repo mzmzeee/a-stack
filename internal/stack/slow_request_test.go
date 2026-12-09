@@ -46,6 +46,7 @@ func TestSlowTransferBodyOutlivesTheServerReadTimeout(t *testing.T) {
 	defer func() {
 		c, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
+
 		if err := s.Close(c); err != nil {
 			t.Error(err)
 		}

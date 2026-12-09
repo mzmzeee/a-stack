@@ -294,6 +294,7 @@ func (s *Service) lifecycleHTTP(w http.ResponseWriter, r *http.Request, token st
 func postJSON[T any](w http.ResponseWriter, r *http.Request, call func(T) (any, error)) {
 	var request T
 	var data any
+
 	var err error = failure("invalid_input", "POST JSON required")
 	if r.Method == http.MethodPost {
 		err = requestJSON(w, r, &request)

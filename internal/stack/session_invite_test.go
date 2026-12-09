@@ -221,6 +221,7 @@ func TestMigration17MarksOnlyOwners(t *testing.T) {
 	}
 
 	execFile(t, path, undoMigration17)
+
 	s, err := openStore(ctx, path)
 	if err != nil {
 		t.Fatal(err)
