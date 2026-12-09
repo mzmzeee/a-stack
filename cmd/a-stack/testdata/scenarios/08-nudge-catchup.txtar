@@ -2,15 +2,10 @@ as ORCH task assign --task $TASK --agent $ORCH_ID --expected-revision 2 --operat
 seed-mail 2105
 install-hooks pi
 as WORKER hook enroll --pi --native-session enrolled
-# First event catches up silently, without consuming the Agent's own cursor.
+# The first check catches up silently over several hook runs, without
+# consuming the Agent's own cursor.
 event pi PostToolUse $PROJECT enrolled
-stdin $WORK/event.json
-hook
-! stdout .
-event pi PostToolUse $PROJECT enrolled
-stdin $WORK/event.json
-hook
-! stdout .
+catch-up-hooks
 as WORKER mail check --cursor-file $WORK/agent-cursor.json
 stdout message-001
 cp $WORK/agent-cursor.json $WORK/cursor-before.json

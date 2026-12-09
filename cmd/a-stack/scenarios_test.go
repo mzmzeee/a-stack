@@ -225,6 +225,41 @@ func TestRegressionScenarios(t *testing.T) {
 					ts.Fatalf("hook failed: %v", err)
 				}
 			},
+			// catch-up-hooks runs the hook until its first mail check has read
+			// up to the newest mail. Each run gets the 2-second deadline, so a
+			// busy machine needs more runs; every run must stay silent.
+			"catch-up-hooks": func(ts *testscript.TestScript, neg bool, args []string) {
+				if neg || len(args) != 0 {
+					ts.Fatalf("catch-up-hooks takes no arguments")
+				}
+
+				input := ts.ReadFile(filepath.Join(ts.Getenv("WORK"), "event.json"))
+				dir := hookCacheDir(scenarioCacheRoot(ts), ts.Getenv("WORKER_ID"))
+				for run := 1; run <= 100; run++ {
+					cmd := exec.Command(ts.Getenv("BIN"), scenarioHookArgs(ts)...)
+					cmd.Env, cmd.Stdin = ts.Value("env").([]string), strings.NewReader(input)
+
+					output, err := cmd.Output()
+					if err != nil || len(output) > 0 {
+						ts.Fatalf("catch-up hook run %d: err=%v output=%q", run, err, output)
+					}
+
+					files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+					for _, file := range files {
+						if !strings.HasSuffix(file, ".first.json") && !strings.HasSuffix(file, ".urgent.json") {
+							if run < 2 {
+								ts.Fatalf("catch-up finished in one run; seed more mail than one run may read")
+							}
+
+							ts.Logf("caught up after %d hook runs", run)
+
+							return
+						}
+					}
+				}
+
+				ts.Fatalf("hook did not catch up in 100 runs")
+			},
 			"concurrent-hooks": func(ts *testscript.TestScript, neg bool, args []string) {
 				if neg || len(args) != 0 {
 					ts.Fatalf("concurrent-hooks takes no arguments")
