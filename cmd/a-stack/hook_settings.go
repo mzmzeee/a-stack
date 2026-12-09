@@ -272,19 +272,19 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 				}
 
 				if updated != "" && updated != command {
-					hook["command"], _ = json.Marshal(updated)
+					hook["command"], _ = marshalSettings(updated)
 					groupChanged = true
 				}
 			}
 
 			if groupChanged {
-				group["hooks"], _ = json.Marshal(hooks)
+				group["hooks"], _ = marshalSettings(hooks)
 				eventChanged = true
 			}
 		}
 
 		if eventChanged {
-			events[event], _ = json.Marshal(groups)
+			events[event], _ = marshalSettings(groups)
 			changed = true
 		}
 	}
@@ -293,7 +293,7 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 		return false, nil
 	}
 
-	doc["hooks"], _ = json.Marshal(events)
+	doc["hooks"], _ = marshalSettings(events)
 
 	if data, err = encodeSettings(doc); err != nil {
 		return false, err
@@ -302,30 +302,29 @@ func rewriteHookCommands(file string, rewrite func(command string) (string, erro
 	return true, writeAtomic(file, data, info.Mode().Perm())
 }
 
-// encodeSettings writes doc as a settings file: sorted keys, two-space indent
-// and a final newline. It keeps &, < and > as they are, as the harnesses write
-// them, so a settings file in a dotfiles repository gets no noisy diff.
-func encodeSettings(doc any) ([]byte, error) {
-	data, err := json.Marshal(doc)
-	if err != nil {
-		return nil, err
-	}
-
-	var value any
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber() // keeps every number as written
-
-	if err = decoder.Decode(&value); err != nil {
-		return nil, err
-	}
-
+// encodeSettings writes doc as a settings file: sorted top-level keys,
+// two-space indent and a final newline. Values a-stack did not change stay
+// raw, so they keep their key order and escapes, and a settings file in a
+// dotfiles repository gets no noisy diff.
+func encodeSettings(doc map[string]json.RawMessage) ([]byte, error) {
 	var out bytes.Buffer
 
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
-	err = encoder.Encode(value)
+	err := encoder.Encode(doc)
 
 	return out.Bytes(), err
+}
+
+// marshalSettings is json.Marshal that keeps &, < and > as written, as the
+// harnesses write them, such as the call operator of a Windows Codex command.
+func marshalSettings(v any) (json.RawMessage, error) {
+	var out bytes.Buffer
+
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(v)
+
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), err
 }

@@ -462,16 +462,18 @@ func mergeHooks(file, harness, worktree string, match hookIdentity, command stri
 		return false, fail(`"hooks" is not an object of event lists`)
 	}
 
+	removed := false
 	for event, groups := range hooks {
 		kept := []json.RawMessage{}
 		for _, group := range groups {
-			group, err := withoutOurs(group, worktree, match)
+			left, err := withoutOurs(group, worktree, match)
 			if err != nil {
 				return false, fail(err.Error())
 			}
 
-			if group != nil {
-				kept = append(kept, group)
+			removed = removed || !bytes.Equal(left, group)
+			if left != nil {
+				kept = append(kept, left)
 			}
 		}
 
@@ -479,6 +481,10 @@ func mergeHooks(file, harness, worktree string, match hookIdentity, command stri
 		if len(kept) == 0 {
 			delete(hooks, event)
 		}
+	}
+
+	if command == "" && !removed {
+		return false, nil // a file without our hooks stays byte for byte
 	}
 
 	if command != "" {
@@ -492,7 +498,7 @@ func mergeHooks(file, harness, worktree string, match hookIdentity, command stri
 				group["matcher"] = e.matcher
 			}
 
-			raw, _ := json.Marshal(group)
+			raw, _ := marshalSettings(group)
 			hooks[e.event] = append(hooks[e.event], raw)
 		}
 	}
@@ -500,7 +506,7 @@ func mergeHooks(file, harness, worktree string, match hookIdentity, command stri
 	delete(doc, "hooks")
 
 	if len(hooks) > 0 {
-		doc["hooks"], _ = json.Marshal(hooks)
+		doc["hooks"], _ = marshalSettings(hooks)
 	}
 
 	data, err := encodeSettings(doc)
@@ -551,7 +557,7 @@ func withoutOurs(raw json.RawMessage, worktree string, match hookIdentity) (json
 		return nil, nil
 	}
 
-	group["hooks"], _ = json.Marshal(kept)
+	group["hooks"], _ = marshalSettings(kept)
 
-	return json.Marshal(group)
+	return marshalSettings(group)
 }

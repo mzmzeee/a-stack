@@ -1,0 +1,12 @@
+# Uninstall leaves a settings file without a-stack hooks byte for byte, and
+# install keeps foreign values as written: their key order, escapes and &.
+cp $WORK/foreign.json $CLAUDE_CONFIG_DIR/settings.json
+exec $BIN hook uninstall --claude
+cmp $CLAUDE_CONFIG_DIR/settings.json $WORK/foreign.json
+
+as OPERATOR hook install --claude --credential-file $WORKER
+grep '"Z": "1",\n\s*"A": "\\u00e9 & x"' $CLAUDE_CONFIG_DIR/settings.json
+grep 'harness claude' $CLAUDE_CONFIG_DIR/settings.json
+
+-- foreign.json --
+{"env":{"Z":"1","A":"\u00e9 & x"},"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"foreign"}]}]}}

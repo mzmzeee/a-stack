@@ -1325,3 +1325,40 @@ func TestHookSettingsKeepAmpersand(t *testing.T) {
 		t.Fatalf("settings escaped: %v %s", err, data)
 	}
 }
+
+// Install and uninstall change only a-stack's own hooks: foreign values keep
+// their key order, escapes and numbers, and uninstall leaves a file with no
+// a-stack hooks byte for byte, as the harness wrote it.
+func TestHookSettingsKeepForeignBytes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	foreign := `{"zeta":{"Z":"1","A":"\u00e9 \/ & x"},"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"foreign","timeout":5}]}]},"alpha":1.50}`
+	if err := os.WriteFile(file, []byte(foreign), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if changed, err := mergeHooks(file, "claude", "/w", hookIdentity{}, ""); err != nil || changed {
+		t.Fatal("uninstall changed a file without a-stack hooks", err)
+	}
+
+	if data, err := os.ReadFile(file); err != nil || string(data) != foreign {
+		t.Fatalf("uninstall rewrote foreign bytes: %v %s", err, data)
+	}
+
+	if _, err := mergeHooks(file, "claude", "/w", hookIdentity{}, "'/bin/a-stack' hook --worktree '/w' --harness claude"); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(file)
+	text := string(data)
+	if err != nil || !strings.Contains(text, `\u00e9 \/ & x`) || !strings.Contains(text, "1.50") || strings.Index(text, `"Z"`) > strings.Index(text, `"A"`) || strings.Index(text, `"matcher"`) > strings.Index(text, `"command": "foreign"`) {
+		t.Fatalf("install rewrote foreign values: %v %s", err, text)
+	}
+
+	if changed, err := mergeHooks(file, "claude", "/w", hookIdentity{}, ""); err != nil || !changed {
+		t.Fatal("uninstall kept a-stack's hooks", err)
+	}
+
+	if data, err = os.ReadFile(file); err != nil || strings.Contains(string(data), "a-stack") || !strings.Contains(string(data), `"command": "foreign"`) {
+		t.Fatalf("uninstall did not remove only a-stack's hooks: %v %s", err, data)
+	}
+}
