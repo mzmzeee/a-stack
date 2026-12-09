@@ -248,12 +248,20 @@ func (s *Store) ReadClaims(ctx context.Context, token string, r TaskReadRequest)
 		return TaskClaims{}, err
 	}
 
-	result := TaskClaims{ReadRevision: session.ReadRevision, Claims: task.Claims, Warnings: []ClaimWarning{}}
-	if len(task.Claims) > 0 {
-		if result.Warnings, err = claimWarnings(ctx, tx, r.WorkspaceID, task.ID); err != nil {
-			return TaskClaims{}, err
-		}
+	warnings, err := taskClaimWarnings(ctx, tx, r.WorkspaceID, task)
+	if err != nil {
+		return TaskClaims{}, err
 	}
 
-	return result, nil
+	return TaskClaims{ReadRevision: session.ReadRevision, Claims: task.Claims, Warnings: warnings}, nil
+}
+
+// taskClaimWarnings is claimWarnings for a read Task; a Task without claims
+// has no warnings and needs no query.
+func taskClaimWarnings(ctx context.Context, tx *sql.Tx, workspace string, task Task) ([]ClaimWarning, error) {
+	if len(task.Claims) == 0 {
+		return []ClaimWarning{}, nil
+	}
+
+	return claimWarnings(ctx, tx, workspace, task.ID)
 }
