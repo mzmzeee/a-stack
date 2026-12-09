@@ -402,9 +402,9 @@ func TestMigrationNeedsFreeSpace(t *testing.T) {
 	}
 }
 
-// TestPreMigrationCopyLogsItsCause: when the copy before a migration cannot be
-// written, the storage log names the cause.
-func TestPreMigrationCopyLogsItsCause(t *testing.T) {
+// TestPreMigrationCopyLogsOpenFailure: when the file for the copy before a
+// migration cannot be opened, the storage log names the cause.
+func TestPreMigrationCopyLogsOpenFailure(t *testing.T) {
 	f := tasksFixture(t)
 	path := f.service.Store.path
 	if err := f.service.Close(ctx); err != nil {

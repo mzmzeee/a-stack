@@ -131,11 +131,12 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 	staging := f.Name()
 	defer func() { f.Close(); os.Remove(staging) }()
 
-	// The copy reads a WAL snapshot on its own read-only handle, so the
-	// service's one connection keeps serving hooks, mail and Tasks meanwhile.
 	if backupCopying != nil {
 		backupCopying()
 	}
+
+	// The copy reads a WAL snapshot on its own read-only handle, so the
+	// service's one connection keeps serving hooks, mail and Tasks meanwhile.
 
 	source, err := sql.Open("sqlite3", fileURI(s.path)+"?mode=ro&_busy_timeout=5000")
 	if err == nil {
