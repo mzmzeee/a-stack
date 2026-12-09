@@ -35,7 +35,7 @@ git commit -m "Update to X.Y.Z"
 git push
 ```
 
-The first push creates the package. namcap warns that the binary lacks PIE and full RELRO, because the release binary is static; that is expected. Users then install it with an AUR helper, such as `yay -S a-stack-bin`. The package puts the binary in `/usr/bin/a-stack` and the systemd user unit in `/usr/lib/systemd/user/a-stack.service`, with `ExecStart` changed to `/usr/bin/a-stack`, so users start it with `systemctl --user enable --now a-stack`. `a-stack update` cannot replace `/usr/bin/a-stack`; it stops and names the folder. Users update with their package manager.
+The first push creates the package. namcap warns that the binary lacks PIE and full RELRO, because the release binary is static; that is expected. Users then install it with an AUR helper, such as `yay -S a-stack-bin`. The package puts the binary in `/usr/bin/a-stack` and the systemd user unit in `/usr/lib/systemd/user/a-stack.service`, with `ExecStart` changed to `/usr/bin/a-stack`, so users start it with `systemctl --user enable --now a-stack`. `a-stack update` refuses to replace `/usr/bin/a-stack` and names the system package manager. Users update with their package manager, then run `a-stack update --refresh`.
 
 ## Publish the Homebrew tap
 

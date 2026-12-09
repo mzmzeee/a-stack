@@ -105,7 +105,7 @@ func packageUpdate(exe string) string {
 	case strings.Contains(p, `\cellar\a-stack\`):
 		return "brew upgrade a-stack"
 	case strings.HasPrefix(p, `\usr\bin\`), strings.HasPrefix(p, `\usr\lib\`):
-		return "your system package manager"
+		return "your system package manager, or the install script again"
 	}
 
 	return ""
@@ -471,6 +471,20 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 		_, err := io.WriteString(stdout, strings.Join(lines, "\n")+"\n")
 		return err
 	}
+
+	exe, err := executable()
+	resolved, manager := "", ""
+	if err == nil {
+		resolved, err = stack.ResolvePath(exe)
+	}
+
+	// Homebrew links bin/a-stack into its Cellar, so check both paths.
+	if err == nil {
+		if manager = packageUpdate(exe); manager == "" {
+			manager = packageUpdate(resolved)
+		}
+	}
+
 	if check {
 		latest, err := r.latest()
 		if err != nil {
@@ -481,6 +495,9 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 		line := "a-stack " + current + " is the latest version"
 		if available {
 			line = "a-stack " + latest + " is available; you have " + current + ". Run a-stack update to install it."
+			if manager != "" {
+				line = "a-stack " + latest + " is available; you have " + current + ". Update it with " + manager + "."
+			}
 		} else if latest != current {
 			line = "a-stack " + current + " is newer than the latest release " + latest
 		}
@@ -492,21 +509,12 @@ func updateCommand(release versionFlag, check, noRestart, noRefresh, machine boo
 		return invalid("this a-stack is a development build without a release version; run a-stack update --version vX.Y.Z to install a release")
 	}
 
-	exe, err := executable()
-	resolved := ""
-	if err == nil {
-		resolved, err = stack.ResolvePath(exe)
-	}
-
 	if err != nil {
 		return updateFailed("cannot find the running a-stack binary")
 	}
 
-	// Homebrew links bin/a-stack into its Cellar, so check both paths.
-	for _, path := range []string{exe, resolved} {
-		if manager := packageUpdate(path); manager != "" {
-			return &stack.Error{Code: "forbidden", Message: "a package manager installed " + path + "; update it with: " + manager}
-		}
+	if manager != "" {
+		return &stack.Error{Code: "forbidden", Message: "a package manager installed " + resolved + "; update it with: " + manager + "; then run a-stack update --refresh to refresh the installed skill and hook files"}
 	}
 
 	exe = resolved

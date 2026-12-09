@@ -312,11 +312,16 @@ func TestUpdateRefusesAPackageManagerInstall(t *testing.T) {
 	executable = func() (string, error) { return link, nil }
 
 	_, errout := runUpdate(t, 1)
-	if !strings.Contains(errout, `"forbidden"`) || !strings.Contains(errout, "update it with: brew upgrade a-stack") {
+	if !strings.Contains(errout, `"forbidden"`) || !strings.Contains(errout, "update it with: brew upgrade a-stack; then run a-stack update --refresh") {
 		t.Fatalf("stderr %s", errout)
 	}
 
 	checkFile(t, keg, "old")
+
+	// --check names the package manager too, not a-stack update.
+	if out, _ := runUpdate(t, 0, "--check"); out != "a-stack v0.2.0 is available; you have v0.1.0. Update it with brew upgrade a-stack.\n" {
+		t.Fatalf("check %q", out)
+	}
 }
 
 func TestUpdateHTTPSOnlyWithoutMirror(t *testing.T) {

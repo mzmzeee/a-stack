@@ -103,10 +103,10 @@ CGO_ENABLED=1 go install github.com/mzmzeee/a-stack/cmd/a-stack@latest
 
 ## Package managers
 
-- **Homebrew**, on macOS 13 or later and Linux: `brew install mzmzeee/tap/a-stack`. Update with `brew upgrade`. The service runs the binary by its path in the Homebrew Cellar, which changes with each version, so run `a-stack service install` again after an upgrade.
+- **Homebrew**, on macOS 13 or later and Linux: `brew install mzmzeee/tap/a-stack`. Update with `brew upgrade`, then run `a-stack update --refresh`. The service runs the binary by its path in the Homebrew Cellar, which changes with each version, so run `a-stack service install` again after an upgrade.
 - **Scoop**, on Windows: `scoop bucket add mzmzeee https://github.com/mzmzeee/scoop-bucket`, then `scoop install mzmzeee/a-stack`. Update with `scoop update a-stack`. Scoop cannot replace a running program, so stop the service first; see [On Windows with Task Scheduler](#on-windows-with-task-scheduler).
 
-Both install the release binary and check it against the release's `SHA256SUMS`. An AUR package (`a-stack-bin`) is prepared in [`contrib/`](../contrib/README.md) but not published yet. If you install a-stack with a package manager, update it with that package manager: `a-stack update` refuses to replace a binary in the Homebrew Cellar, in `/usr/bin` or `/usr/lib`, or on Windows in a Scoop or WinGet folder, and names `brew upgrade a-stack`, your system package manager, `scoop update a-stack` or `winget upgrade a-stack` instead.
+Both install the release binary and check it against the release's `SHA256SUMS`. An AUR package (`a-stack-bin`) is prepared in [`contrib/`](../contrib/README.md) but not published yet. If you install a-stack with a package manager, update it with that package manager: `a-stack update` refuses to replace a binary in the Homebrew Cellar, in `/usr/bin` or `/usr/lib`, or on Windows in a Scoop or WinGet folder. It names `brew upgrade a-stack`, `scoop update a-stack` or `winget upgrade a-stack` instead; for `/usr`, it names your system package manager, or the install script if you installed there with it. `a-stack update --check` names the same command. After the package manager updates a-stack, run `a-stack update --refresh` to refresh the installed skill and the Pi and OpenCode files.
 
 ## Tab completion
 
