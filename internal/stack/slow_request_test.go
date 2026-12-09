@@ -146,12 +146,16 @@ func TestSlowRoutesKeepNormalLimitsForSessionOperators(t *testing.T) {
 
 		fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\nX-A-Stack-Instance: %s\r\nContent-Type: application/json\r\nContent-Length: 200000\r\n\r\n{", path, s.listener.Addr(), friend, s.Discovery.InstanceID)
 		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-		_, err = io.ReadAll(conn)
+		reply, err := io.ReadAll(conn)
 		conn.Close()
 
 		var timeout net.Error
 		if errors.As(err, &timeout) && timeout.Timeout() {
 			t.Fatalf("%s held a Session Operator's slow body past the usual read limit", path)
+		}
+
+		if !strings.HasPrefix(string(reply), "HTTP/1.1 403 ") || !strings.Contains(string(reply), `"forbidden"`) {
+			t.Fatalf("%s answered a Session Operator with %q, want 403 forbidden", path, reply)
 		}
 	}
 }
