@@ -36,19 +36,17 @@ func TestTransferKeepsMachineLabelWithoutRuntime(t *testing.T) {
 // not text gets the importing machine; one that is not JSON is refused.
 func TestPortableAgentRowKeepsOnlyTheMachine(t *testing.T) {
 	columns := []string{"binding", "runtime_id", "runtime_state", "observed_at"}
-	for _, binding := range []any{nil, "", json.Number("7"), `{"machine":"other","runtime_id":"x"}`} {
-		row := []any{binding, "runtime", "running", "now"}
+	for _, tc := range []struct {
+		binding any
+		machine string
+	}{{nil, "here"}, {"", "here"}, {json.Number("7"), "here"}, {`{"machine":"other","runtime_id":"x"}`, "other"}} {
+		row := []any{tc.binding, "runtime", "running", "now"}
 		if err := portableAgentRow(columns, row, "here"); err != nil {
-			t.Fatal(binding, err)
+			t.Fatal(tc.binding, err)
 		}
 
-		machine := "here"
-		if binding == `{"machine":"other","runtime_id":"x"}` {
-			machine = "other"
-		}
-
-		if want, _ := json.Marshal(RuntimeBinding{Machine: machine}); row[0] != string(want) || row[1] != nil || row[2] != "unknown" || row[3] != "" {
-			t.Fatalf("%v gave %v", binding, row)
+		if want, _ := json.Marshal(RuntimeBinding{Machine: tc.machine}); row[0] != string(want) || row[1] != nil || row[2] != "unknown" || row[3] != "" {
+			t.Fatalf("%v gave %v", tc.binding, row)
 		}
 	}
 

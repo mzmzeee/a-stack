@@ -115,7 +115,7 @@ func (s *Service) notificationStatus(ctx context.Context, token string, r Notice
 		}
 
 		switch {
-		case row.UnresolvedUncertain > 0:
+		case row.UnresolvedUncertain > 0: // keep the uncertain reason
 		case s.notifier == nil && !row.Relay:
 			row.Reason = "integration_disabled"
 		case session.Closed:

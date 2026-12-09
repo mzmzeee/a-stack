@@ -215,7 +215,6 @@ func TestPrivateReadSkipsLinks(t *testing.T) {
 	}
 }
 
-// Existing directories must be checked without silently changing their ACL.
 // setTestACL replaces the access list of path with the SDDL text.
 func setTestACL(t *testing.T, path, text string) {
 	t.Helper()
@@ -258,6 +257,7 @@ func TestSharedStateFilesGetThePrivacyError(t *testing.T) {
 	}
 }
 
+// Existing directories must be checked without silently changing their ACL.
 func TestRejectSharedWindowsPaths(t *testing.T) {
 	dir := privateTestDir(t)
 	file := filepath.Join(dir, "credential.json")
