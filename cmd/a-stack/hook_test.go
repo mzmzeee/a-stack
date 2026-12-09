@@ -1060,6 +1060,43 @@ func TestHookMailNudgeFirstCheckThatRunsOutReportsNoOldMail(t *testing.T) {
 	}
 }
 
+// One run of the first check reads up to catchUpPages pages, not one. No
+// deadline applies, so the page cap alone decides the number of runs.
+func TestHookMailNudgeFirstCheckReadsManyPagesPerRun(t *testing.T) {
+	f := newTeam(t)
+	hookHome(t)
+	peerFile := filepath.Join(filepath.Dir(f.workerFile), "peer.json")
+	peer := f.receipt(f.orchFile, f.scoped("agent", "register", "--name", "03-peer", "--new-credential-file", peerFile, "--operation-id", "pages-peer")...).ResourceID
+	f.taskChange(f.orchFile, "pages-assign", 2, "assign", "--agent", peer)
+
+	for i := range 201 { // three pages of 100 messages
+		f.receipt(peerFile, f.scoped("mail", "send", "--task", f.task, "--body", "Old news", "--operation-id", "pages-old-"+strconv.Itoa(i))...)
+	}
+
+	catchUpPages = 2
+	t.Cleanup(func() { catchUpPages = 20 })
+	id := hookIdentity{harness: "claude", state: f.state, credential: f.workerFile, agent: f.worker, worktree: f.project, ref: stack.Context{WorkspaceID: f.workspace, SessionID: f.session}}
+
+	client, err := stack.NewClient(f.state, f.workerFile, stack.AgentCapability)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	in := hookInput{Event: "PostToolUse", SessionID: "1/claude/abc"}
+
+	sum := sha256.Sum256([]byte(in.SessionID))
+	file := filepath.Join(hookCacheDir(testUserCacheDir(t), f.worker), hex.EncodeToString(sum[:16])+".json")
+	for run, want := range []bool{false, true} {
+		if out := hookMailNudge(context.Background(), client, id, in); out != "" {
+			t.Fatalf("run %d nudged: %q", run+1, out)
+		}
+
+		if _, err := os.Stat(file); (err == nil) != want {
+			t.Fatalf("after run %d: cursor file exists=%v, want %v", run+1, err == nil, want)
+		}
+	}
+}
+
 func TestHookMailNudgeNamesTheTaskOnceAndKeepsTheAgentsCursor(t *testing.T) {
 	f := newTeam(t)
 	home := hookHome(t)

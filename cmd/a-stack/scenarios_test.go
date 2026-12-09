@@ -225,36 +225,43 @@ func TestRegressionScenarios(t *testing.T) {
 					ts.Fatalf("hook failed: %v", err)
 				}
 			},
-			// catch-up-hooks runs the hook until its first mail check has read
-			// up to the newest mail. Each run gets the 2-second deadline, so a
-			// busy machine needs more runs; every run must stay silent.
+			// catch-up-hooks runs the hook until this session's first mail
+			// check has read up to the newest mail. A run reads at most
+			// catchUpPages pages, and slower machines need more runs within the
+			// 2-second deadline. The asserts live here because the done
+			// condition is the hook cache folder, not CLI output.
 			"catch-up-hooks": func(ts *testscript.TestScript, neg bool, args []string) {
 				if neg || len(args) != 0 {
 					ts.Fatalf("catch-up-hooks takes no arguments")
 				}
 
 				input := ts.ReadFile(filepath.Join(ts.Getenv("WORK"), "event.json"))
-				dir := hookCacheDir(scenarioCacheRoot(ts), ts.Getenv("WORKER_ID"))
-				for run := 1; run <= 100; run++ {
-					cmd := exec.Command(ts.Getenv("BIN"), scenarioHookArgs(ts)...)
-					cmd.Env, cmd.Stdin = ts.Value("env").([]string), strings.NewReader(input)
+				var event hookInput
+				if err := json.Unmarshal([]byte(input), &event); err != nil {
+					ts.Fatalf("event: %v", err)
+				}
 
-					output, err := cmd.Output()
-					if err != nil || len(output) > 0 {
+				dir := hookCacheDir(scenarioCacheRoot(ts), ts.Getenv("WORKER_ID"))
+				var enrollment hookEnrollment
+				if err := json.Unmarshal([]byte(ts.ReadFile(filepath.Join(dir, "enrollment"))), &enrollment); err != nil {
+					ts.Fatalf("enrollment: %v", err)
+				}
+
+				sum := sha256.Sum256(fmt.Appendf(nil, "%d/%s/%s", enrollment.Revision, ts.Getenv("HARNESS"), event.SessionID))
+				cursor := filepath.Join(dir, hex.EncodeToString(sum[:16])+".json")
+				for run := 1; run <= 100; run++ {
+					if output, err := runScenarioHook(ts, input); err != nil || len(output) > 0 {
 						ts.Fatalf("catch-up hook run %d: err=%v output=%q", run, err, output)
 					}
 
-					files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
-					for _, file := range files {
-						if !strings.HasSuffix(file, ".first.json") && !strings.HasSuffix(file, ".urgent.json") {
-							if run < 2 {
-								ts.Fatalf("catch-up finished in one run; seed more mail than one run may read")
-							}
-
-							ts.Logf("caught up after %d hook runs", run)
-
-							return
+					if _, err := os.Stat(cursor); err == nil {
+						if run < 2 {
+							ts.Fatalf("catch-up finished in one run: the seed fits in one run's pages, or the hook made the cursor file before it read the newest mail")
 						}
+
+						ts.Logf("caught up after %d hook runs", run)
+
+						return
 					}
 				}
 
@@ -269,15 +276,9 @@ func TestRegressionScenarios(t *testing.T) {
 				outputs := make([][]byte, 2)
 				errors := make([]error, 2)
 				input := ts.ReadFile(filepath.Join(ts.Getenv("WORK"), "event.json"))
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer cancel()
 
 				for i := range 2 {
-					wg.Go(func() {
-						cmd := exec.CommandContext(ctx, ts.Getenv("BIN"), scenarioHookArgs(ts)...)
-						cmd.Env, cmd.Stdin = ts.Value("env").([]string), strings.NewReader(input)
-						outputs[i], errors[i] = cmd.Output()
-					})
+					wg.Go(func() { outputs[i], errors[i] = runScenarioHook(ts, input) })
 				}
 
 				wg.Wait()
@@ -285,7 +286,7 @@ func TestRegressionScenarios(t *testing.T) {
 				notices := 0
 				for i, output := range outputs {
 					if errors[i] != nil {
-						ts.Fatalf("hook process failed")
+						ts.Fatalf("hook process failed: %v", errors[i])
 					}
 
 					if bytes.Contains(output, []byte("new-canary")) {
@@ -720,6 +721,23 @@ func scenarioCacheRoot(ts *testscript.TestScript) string {
 	}
 
 	return ts.Getenv("XDG_CACHE_HOME")
+}
+
+// runScenarioHook runs one hook process with the event JSON on stdin. The
+// time limit makes a hung hook fail the story instead of the whole test run.
+func runScenarioHook(ts *testscript.TestScript, input string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, ts.Getenv("BIN"), scenarioHookArgs(ts)...)
+	cmd.Env, cmd.Stdin = ts.Value("env").([]string), strings.NewReader(input)
+
+	output, err := cmd.Output()
+	if exit, ok := err.(*exec.ExitError); ok {
+		err = fmt.Errorf("%w: %s", err, exit.Stderr)
+	}
+
+	return output, err
 }
 
 func scenarioHookArgs(ts *testscript.TestScript) []string {
