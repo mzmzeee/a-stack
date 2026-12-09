@@ -7,30 +7,38 @@ import (
 	"strings"
 )
 
-// Validate the whole snapshot before writing. Foreign keys alone can resolve
-// to unrelated destination rows; imported references must stay in this Session.
-func validateTransferSnapshot(ctx context.Context, tx *sql.Tx, b TransferBundle) error {
-	bad := func() error {
-		return failure("invalid_input", "transfer snapshot contains an invalid or out-of-Session reference")
-	}
-
+// transferColumns reads the column names of each table in transferTables.
+func transferColumns(ctx context.Context, tx *sql.Tx) ([][]string, error) {
 	columns := make([][]string, len(transferTables))
-	ids := map[string]map[string]string{}
 	for i, spec := range transferTables {
-		if b.Tables[i].Name != spec.name {
-			return bad()
-		}
-
 		rows, err := tx.QueryContext(ctx, "SELECT * FROM "+spec.name+" LIMIT 0")
 		if err != nil {
-			return storageError(err)
+			return nil, storageError(err)
 		}
 
 		columns[i], err = rows.Columns()
 		rows.Close()
 
 		if err != nil {
-			return storageError(err)
+			return nil, storageError(err)
+		}
+	}
+
+	return columns, nil
+}
+
+// Validate the whole snapshot before writing. Foreign keys alone can resolve
+// to unrelated destination rows; imported references must stay in this Session.
+// columns holds the column names of each transferTables entry.
+func validateTransferSnapshot(b TransferBundle, columns [][]string) error {
+	bad := func() error {
+		return failure("invalid_input", "transfer snapshot contains an invalid or out-of-Session reference")
+	}
+
+	ids := map[string]map[string]string{}
+	for i, spec := range transferTables {
+		if b.Tables[i].Name != spec.name {
+			return bad()
 		}
 
 		ids[spec.name] = map[string]string{}

@@ -234,7 +234,7 @@ func authenticate(ctx context.Context, q interface {
 
 func (s *Store) ensureOperator(ctx context.Context, dir string) error {
 	var count int
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM capabilities WHERE kind='operator'").Scan(&count); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM capabilities WHERE kind='operator' AND owner=1").Scan(&count); err != nil {
 		return storageError(err)
 	}
 

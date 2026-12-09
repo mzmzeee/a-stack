@@ -8,8 +8,6 @@ import (
 
 const transferFormat = 2
 
-// The portable snapshot contains no runtime routes. Its digest also fences the
-// source-only delivery state so a claim or hold cannot race the seal.
 // portableAgentRow removes the machine-local runtime route from a row of
 // agents: the binding keeps only its machine, or machine when it names none.
 func portableAgentRow(columns []string, row []any, machine string) error {
@@ -44,6 +42,9 @@ func portableAgentRow(columns []string, row []any, machine string) error {
 	return nil
 }
 
+// transferProjection builds the portable snapshot, which contains no runtime
+// routes. Its digest also fences the source-only delivery state so a claim or
+// hold cannot race the seal.
 func transferProjection(ctx context.Context, tx *sql.Tx, session string) ([]TransferTable, string, error) {
 	portable := []TransferTable{}
 	full := []TransferTable{}

@@ -96,6 +96,7 @@ func (s *Store) backupBeforeMigration(ctx context.Context, version int) (string,
 
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
+		storageLog.write("", err)
 		return "", cannot
 	}
 
@@ -117,8 +118,13 @@ func (s *Store) backupBeforeMigration(ctx context.Context, version int) (string,
 		err = Rename(tmp, name)
 	}
 
+	// syncDir logs its own cause.
 	if err == nil && syncDir(filepath.Dir(s.path)) == nil {
 		return name, nil
+	}
+
+	if err != nil {
+		storageLog.write("", err)
 	}
 
 	os.Remove(tmp)
@@ -302,6 +308,9 @@ ALTER TABLE operation_receipts ADD COLUMN actor_name TEXT;
 // index v; migrate makes version 1 itself.
 var migrations = [schemaVersion + 1]string{2: migration2, 3: migration3, 4: migration4, 5: migration5, 6: migration6, 7: migration7, 8: migration8, 9: migration9, 10: migration10, 11: migration11, 12: migration12, 13: migration13, 14: migration14, 15: migration15, 16: migration16, 17: migration17}
 
+// afterMigration holds the Go step that runs after the script of a version.
+var afterMigration = map[int]func(context.Context, *sql.Tx) error{16: rebuildRuntimeClaims}
+
 // migrate runs every migration the database lacks in one transaction.
 // Schema 8 rebuilds tables that other tables reference, which SQLite allows
 // only with foreign keys off, and it cannot change that inside a transaction.
@@ -370,8 +379,8 @@ func (s *Store) migrate(ctx context.Context, migration string) error {
 
 	for v := version + 1; v <= schemaVersion; v++ {
 		_, err = tx.ExecContext(ctx, migrations[v]+"\n;PRAGMA user_version="+strconv.Itoa(v))
-		if err == nil && v == 16 {
-			err = rebuildRuntimeClaims(ctx, tx)
+		if after := afterMigration[v]; err == nil && after != nil {
+			err = after(ctx, tx)
 		}
 
 		if err != nil {

@@ -330,7 +330,12 @@ func (s *Store) ImportTransfer(ctx context.Context, token string, r TransferImpo
 		return result, err
 	}
 
-	if err = validateTransferSnapshot(ctx, tx, b); err != nil {
+	tableColumns, err := transferColumns(ctx, tx)
+	if err != nil {
+		return result, err
+	}
+
+	if err = validateTransferSnapshot(b, tableColumns); err != nil {
 		return result, err
 	}
 
@@ -458,11 +463,7 @@ func (s *Store) ImportTransfer(ctx context.Context, token string, r TransferImpo
 	}
 
 	for i, spec := range transferTables {
-		columns, _, err := transferRows(ctx, tx, spec, b.Session.ID)
-		if err != nil {
-			return result, storageError(err)
-		}
-
+		columns := tableColumns[i]
 		marks := strings.TrimSuffix(strings.Repeat("?,", len(columns)), ",")
 		query := "INSERT INTO " + spec.name + "(" + strings.Join(columns, ",") + ") VALUES(" + marks + ")"
 		// validateTransferSnapshot checked the table names and row widths.
