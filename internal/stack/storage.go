@@ -73,8 +73,9 @@ func (s *Store) Status() (StorageStatus, error) {
 	return status, nil
 }
 
-// backupCopied, when set by a test, runs while a backup is in progress.
-var backupCopied func()
+// backupCopying, when set by a test, runs just before a backup copies the
+// database.
+var backupCopying func()
 
 // Backup is SQLite VACUUM INTO, followed by integrity checking and fsync. The
 // private destination must not exist. This maintenance operation changes no
@@ -132,6 +133,10 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 
 	// The copy reads a WAL snapshot on its own read-only handle, so the
 	// service's one connection keeps serving hooks, mail and Tasks meanwhile.
+	if backupCopying != nil {
+		backupCopying()
+	}
+
 	source, err := sql.Open("sqlite3", fileURI(s.path)+"?mode=ro&_busy_timeout=5000")
 	if err == nil {
 		_, err = source.ExecContext(ctx, "VACUUM main INTO ?", staging)
@@ -140,10 +145,6 @@ func (s *Store) Backup(ctx context.Context, token, destination string) (StorageS
 
 	if err != nil {
 		return empty, storageError(err)
-	}
-
-	if backupCopied != nil {
-		backupCopied()
 	}
 
 	backup, err := sql.Open("sqlite3", fileURI(staging)+"?mode=ro&_busy_timeout=5000")
@@ -203,13 +204,11 @@ func (s *Service) storageHTTP(w http.ResponseWriter, r *http.Request, token stri
 			writeJSON(w, http.StatusOK, map[string]any{"data": status})
 		}
 	case "/v1/storage/backup":
-		postJSON(w, r, func(q backupRequest) (any, error) {
-			if err := operator(p); err != nil {
-				return nil, err
-			}
-
-			return s.Store.Backup(r.Context(), token, q.Destination)
-		})
+		if err := operator(p); err != nil {
+			writeError(w, err)
+		} else {
+			postJSON(w, r, func(q backupRequest) (any, error) { return s.Store.Backup(r.Context(), token, q.Destination) })
+		}
 	default:
 		return false
 	}

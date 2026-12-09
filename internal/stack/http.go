@@ -478,8 +478,9 @@ func (s *Service) dispatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Each handler still refuses a non-owner before it reads the body.
-	if slowRequest(r.URL.Path) && p.Kind == OperatorCapability {
+	// Only a service owner gets the long limits; each slow route refuses
+	// everyone else before it reads the body.
+	if slowRequest(r.URL.Path) && operator(p) == nil {
 		allowSlowRequest(w)
 	}
 

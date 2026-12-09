@@ -124,8 +124,8 @@ func TestEndpointCallerMatrix(t *testing.T) {
 					t.Errorf("want %s, got %s", want, got)
 				}
 
-				if (route == "/v1/session/transfer/import" || route == "/v1/session/transfer/export") && caller != "owner" && reads != 0 {
-					t.Errorf("refused transfer read body %d times", reads)
+				if slowRequest(route) && caller != "owner" && reads != 0 {
+					t.Errorf("refused transfer or backup read body %d times", reads)
 				}
 
 				if strings.HasPrefix(route, "/v1/relay/") && (caller == "owner" || caller == "friend" || caller == "foreign-operator" || caller == "browser" || caller == "none" || caller == "bad" || caller == "revoked") && reads != 0 {
