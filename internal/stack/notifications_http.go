@@ -109,18 +109,16 @@ func (s *Service) notificationStatus(ctx context.Context, token string, r Notice
 			return result, err
 		}
 
-		row.UnresolvedUncertain, err = unresolvedUncertain(ctx, tx, id)
+		row.UnresolvedUncertain, row.Reason, err = uncertainNotices(ctx, tx, id, row.Reason)
 		if err != nil {
 			return result, err
 		}
 
-		if row.UnresolvedUncertain > 0 {
-			if row.Reason != "recovery_uncertain" {
-				row.Reason = "delivery_uncertain"
-			}
-		} else if s.notifier == nil && !row.Relay {
+		switch {
+		case row.UnresolvedUncertain > 0:
+		case s.notifier == nil && !row.Relay:
 			row.Reason = "integration_disabled"
-		} else if session.Closed {
+		case session.Closed:
 			row.Reason = "session_closed"
 		}
 

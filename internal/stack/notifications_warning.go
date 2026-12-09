@@ -44,15 +44,20 @@ func noticeWarning(reason string) *NoticeWarning {
 	return &NoticeWarning{Reason: reason, Fix: fix}
 }
 
-// unresolvedUncertain counts the notices and open ack reminders to agent that
-// may have been sent.
-func unresolvedUncertain(ctx context.Context, tx *sql.Tx, agent string) (int, error) {
+// uncertainNotices counts the notices and open ack reminders to agent that may
+// have been sent. While any remain, the reason is delivery_uncertain, unless
+// the last one is recovery_uncertain.
+func uncertainNotices(ctx context.Context, tx *sql.Tx, agent, reason string) (int, string, error) {
 	var uncertain int
 	if err := tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM mail_mentions WHERE recipient_id=?1 AND notice_state='uncertain')+(SELECT count(*) FROM mail_acks WHERE recipient_id=?1 AND reminder_state='uncertain' AND acked_at='' AND withdrawn_at='')", agent).Scan(&uncertain); err != nil {
-		return 0, storageError(err)
+		return 0, reason, storageError(err)
 	}
 
-	return uncertain, nil
+	if uncertain > 0 && reason != "recovery_uncertain" {
+		reason = "delivery_uncertain"
+	}
+
+	return uncertain, reason, nil
 }
 
 func (s *Store) noticeWarningTx(ctx context.Context, tx *sql.Tx, session, agent string) (*NoticeWarning, error) {
@@ -62,19 +67,15 @@ func (s *Store) noticeWarningTx(ctx context.Context, tx *sql.Tx, session, agent 
  COALESCE(json_extract(a.binding,'$.notices'),CASE WHEN s.orchestrator_id=a.id THEN 'hook' ELSE 'pane' END)='hook'
  FROM agents a JOIN sessions s ON s.id=a.session_id
  LEFT JOIN notice_targets d ON d.session_id=a.session_id AND d.recipient_id=a.id WHERE a.session_id=? AND a.id=?`, session, agent).Scan(&encoded, &reason, &hookOnly); err != nil {
-		return nil, storageError()
+		return nil, storageError(err)
 	}
 
-	uncertain, err := unresolvedUncertain(ctx, tx, agent)
+	uncertain, reason, err := uncertainNotices(ctx, tx, agent, reason)
 	if err != nil {
 		return nil, err
 	}
 
 	if uncertain > 0 {
-		if reason != "recovery_uncertain" {
-			reason = "delivery_uncertain"
-		}
-
 		warning := noticeWarning(reason)
 		warning.UnresolvedUncertain = uncertain
 		return warning, nil
