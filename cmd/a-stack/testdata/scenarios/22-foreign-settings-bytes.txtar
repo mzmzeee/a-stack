@@ -8,5 +8,13 @@ as OPERATOR hook install --claude --credential-file $WORKER
 grep '"Z": "1",\n\s*"A": "\\u00e9 & x"' $CLAUDE_CONFIG_DIR/settings.json
 grep 'harness claude' $CLAUDE_CONFIG_DIR/settings.json
 
+# Refresh rewrites only the hooks it upgrades: the foreign Stop group beside
+# them keeps its key order.
+untag-hooks $CLAUDE_CONFIG_DIR/settings.json
+exec $BIN update --refresh
+stdout 'Each Agent must enroll'
+grep 'harness claude' $CLAUDE_CONFIG_DIR/settings.json
+grep '"matcher": "",\n\s*"hooks": \[\n\s*\{\n\s*"type": "command",\n\s*"command": "foreign"' $CLAUDE_CONFIG_DIR/settings.json
+
 -- foreign.json --
 {"env":{"Z":"1","A":"\u00e9 & x"},"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"foreign"}]}]}}
